@@ -507,6 +507,7 @@
   var selectedSetter = ""; // 目前選中嘅出題玩家名稱
 
   // 多人房間狀態同步變數（polling 每 2 秒）
+  var activeRoomId = "";
   var activeRoomCode = "";
   var isRoomHost = false;
   var activeRoomStatus = "";
@@ -605,12 +606,7 @@
     }
     panel.classList.remove("hidden");
 
-    var incomingStatus = (roomData && roomData.status) ? String(roomData.status) : "";
-    var currentStatus = activeRoomStatus || "waiting";
-    if (currentStatus.toLowerCase() === "playing" && incomingStatus.toLowerCase() !== "playing") {
-      incomingStatus = "playing";
-    }
-    var rawStatus = incomingStatus || currentStatus;
+    var rawStatus = (roomData && roomData.status) ? String(roomData.status) : (activeRoomStatus || "waiting");
     activeRoomStatus = rawStatus;
     var isPlaying = rawStatus.toLowerCase() === "playing";
 
@@ -650,30 +646,38 @@
     if (!client || typeof client.from !== "function") return;
 
     try {
-      var res = await client
+      var query = client
         .from("rooms")
-        .select("room_code, mode, player_count, status")
-        .eq("room_code", activeRoomCode)
-        .maybeSingle();
+        .select("id, room_code, mode, player_count, status");
+      if (activeRoomId) {
+        query = query.eq("id", activeRoomId);
+      } else {
+        query = query.eq("room_code", activeRoomCode);
+      }
+      var res = await query.maybeSingle();
 
-      if (!res.error && res.data) {
-        var polledStatus = String(res.data.status || "");
-        if (activeRoomStatus.toLowerCase() === "playing" && polledStatus.toLowerCase() !== "playing") {
-          return;
-        }
+      if (res.error) {
+        console.error("[MP Poll] 查詢失敗：", res.error.message || res.error);
+        return;
+      }
+
+      if (res.data) {
+        if (res.data.id) activeRoomId = res.data.id;
+        console.log("[MP Poll] 收到 status：", res.data.status);
         renderSyncedRoomState(res.data);
       }
     } catch (e) {
-      // 忽略單次 polling 暫時網絡波動，下一次 2 秒後再查
+      console.error("[MP Poll] 查詢例外：", e && e.message ? e.message : e);
     }
   }
 
   function startRoomPolling(code, asHost, initialRoomData) {
     stopRoomPolling();
+    activeRoomId = (initialRoomData && initialRoomData.id) ? initialRoomData.id : "";
     activeRoomCode = code;
     isRoomHost = !!asHost;
     activeRoomStatus = (initialRoomData && initialRoomData.status) ? initialRoomData.status : "waiting";
-    renderSyncedRoomState(initialRoomData || { room_code: code, status: activeRoomStatus });
+    renderSyncedRoomState(initialRoomData || { id: activeRoomId, room_code: code, status: activeRoomStatus });
 
     pollRoomStatusOnce();
     roomPollTimerId = setInterval(function () {
@@ -690,26 +694,53 @@
     hostBtn.disabled = true;
 
     try {
-      var res = await client
+      var updateQuery = client
         .from("rooms")
-        .update({ status: "playing" })
-        .eq("room_code", activeRoomCode)
-        .select("room_code, mode, player_count, status")
+        .update({ status: "playing" });
+      if (activeRoomId) {
+        updateQuery = updateQuery.eq("id", activeRoomId);
+      } else {
+        updateQuery = updateQuery.eq("room_code", activeRoomCode);
+      }
+      var res = await updateQuery
+        .select("id, room_code, mode, player_count, status")
         .maybeSingle();
 
-      if (!res.error && res.data) {
-        renderSyncedRoomState(res.data);
-      } else {
-        activeRoomStatus = "playing";
-        renderSyncedRoomState({ room_code: activeRoomCode, status: "playing" });
+      if (res.error) {
+        console.error("[MP Start] update 失敗：", res.error.message || res.error);
+        hostBtn.disabled = false;
+        return;
       }
+
+      var verifyQuery = client
+        .from("rooms")
+        .select("id, room_code, mode, player_count, status");
+      if (activeRoomId) {
+        verifyQuery = verifyQuery.eq("id", activeRoomId);
+      } else {
+        verifyQuery = verifyQuery.eq("room_code", activeRoomCode);
+      }
+      var verifyRes = await verifyQuery.maybeSingle();
+      var dbRow = (!verifyRes.error && verifyRes.data) ? verifyRes.data : res.data;
+
+      if (!dbRow || String(dbRow.status || "").toLowerCase() !== "playing") {
+        console.error("[MP Start] update 成功但 database status 未成為 playing，實際為：", dbRow ? dbRow.status : null);
+        hostBtn.disabled = false;
+        return;
+      }
+
+      if (dbRow.id) activeRoomId = dbRow.id;
+      console.log("[MP Start] update 成功，database status：", dbRow.status);
+      renderSyncedRoomState(dbRow);
     } catch (e) {
+      console.error("[MP Start] update 例外：", e && e.message ? e.message : e);
       hostBtn.disabled = false;
     }
   }
 
   function leaveMultiplayerRoomSync() {
     stopRoomPolling();
+    activeRoomId = "";
     activeRoomCode = "";
     isRoomHost = false;
     activeRoomStatus = "";
@@ -822,7 +853,7 @@
     try {
       var res = await client
         .from("rooms")
-        .select("room_code, mode, player_count, status")
+        .select("id, room_code, mode, player_count, status")
         .eq("room_code", code)
         .maybeSingle();
 
@@ -1368,9 +1399,4 @@
 </script>
 </body>
 </html>
-```[cite: 3]
-
-### 測試驗證方式
-1. 喺 iPhone 建立房間並記低 Room Code（例如 `TFL8U8`），再喺 iPad 輸入同一 Room Code 加入，確認兩部裝置初時都顯示 `waiting`[cite: 3]。
-2. 喺 iPhone 撳「開始遊戲」，等 2 秒以上，確認 iPhone 畫面維持顯示 `Playing / 遊戲開始` 同 `🟢 遊戲開始`，唔會再跳返做 `waiting`[cite: 3]。
-3. 同時觀察 iPad 畫面，大約 2 秒內會透過 polling 自動更新為 `Playing / 遊戲開始` 同 `🟢 遊戲開始`[cite: 3]。
+```[cite: 4]
