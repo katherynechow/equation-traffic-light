@@ -137,6 +137,28 @@
     background: #fdecec; border-color: var(--red); color: var(--red); font-weight: bold;
   }
 
+  /* Debug Log 區域 */
+  .mp-debug-box {
+    margin-top: 12px; padding: 12px; border-radius: 8px;
+    background: #141a21; color: #e2e8f0; border: 1px solid #334155;
+    font-family: "Courier New", monospace; font-size: 0.82rem;
+  }
+  .mp-debug-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 8px;
+  }
+  .mp-debug-header strong { color: #93c5fd; font-size: 0.88rem; }
+  .mp-debug-clear-btn {
+    font-size: 0.78rem; padding: 4px 10px; border-radius: 6px;
+    background: #334155; color: #fff; border: 0; cursor: pointer;
+  }
+  .mp-debug-list {
+    margin: 0; padding: 0; list-style: none;
+    max-height: 180px; overflow-y: auto; line-height: 1.5; word-break: break-word;
+  }
+  .mp-debug-list li { padding: 2px 0; border-bottom: 1px dashed rgba(148, 163, 184, 0.2); }
+  .mp-debug-list li:last-child { border-bottom: 0; }
+
   /* 多人房間狀態同步面板 */
   .mp-room-panel {
     margin-top: 14px; padding: 16px; border-radius: 10px;
@@ -288,6 +310,13 @@
       <div class="buttons">
         <button type="button" id="mpHostStartBtn" class="hidden">開始遊戲</button>
         <button type="button" id="mpLeaveRoomBtn" class="alt">離開房間同步</button>
+      </div>
+      <div id="mpDebugBox" class="mp-debug-box">
+        <div class="mp-debug-header">
+          <strong>Debug Log（[MP Start]）</strong>
+          <button type="button" id="mpDebugClearBtn" class="mp-debug-clear-btn">清除</button>
+        </div>
+        <ul id="mpDebugLogList" class="mp-debug-list"></ul>
       </div>
     </div>
 
@@ -512,6 +541,7 @@
   var isRoomHost = false;
   var activeRoomStatus = "";
   var roomPollTimerId = null;
+  var mpDebugLogs = [];
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -685,18 +715,52 @@
     }, 2000);
   }
 
+  function appendMpDebugLog(msg, isErr) {
+    var now = new Date();
+    var ts = (now.getHours() < 10 ? "0" : "") + now.getHours() + ":" +
+             (now.getMinutes() < 10 ? "0" : "") + now.getMinutes() + ":" +
+             (now.getSeconds() < 10 ? "0" : "") + now.getSeconds();
+    var line = "[" + ts + "] " + msg;
+    mpDebugLogs.push({ text: line, err: !!isErr });
+    if (mpDebugLogs.length > 25) {
+      mpDebugLogs = mpDebugLogs.slice(mpDebugLogs.length - 25);
+    }
+    var listEl = $("mpDebugLogList");
+    if (listEl) {
+      listEl.innerHTML = "";
+      for (var i = 0; i < mpDebugLogs.length; i++) {
+        var li = document.createElement("li");
+        li.textContent = mpDebugLogs[i].text;
+        if (mpDebugLogs[i].err) li.style.color = "#fca5a5";
+        listEl.appendChild(li);
+      }
+      listEl.scrollTop = listEl.scrollHeight;
+    }
+    if (isErr) {
+      console.error(msg);
+    } else {
+      console.log(msg);
+    }
+  }
+
+  function clearMpDebugLog() {
+    mpDebugLogs = [];
+    var listEl = $("mpDebugLogList");
+    if (listEl) listEl.innerHTML = "";
+  }
+
   async function hostStartMultiplayerRoom() {
-    console.log("[MP Start] activeRoomId =", activeRoomId || null);
-    console.log("[MP Start] activeRoomCode =", activeRoomCode || null);
+    appendMpDebugLog("[MP Start] activeRoomId = " + (activeRoomId || "null"));
+    appendMpDebugLog("[MP Start] activeRoomCode = " + (activeRoomCode || "null"));
 
     if (!isRoomHost || (!activeRoomId && !activeRoomCode)) {
-      console.error("[MP Start] 缺少房間識別資料或非房主，無法更新：isRoomHost =", isRoomHost, "activeRoomId =", activeRoomId || null, "activeRoomCode =", activeRoomCode || null);
+      appendMpDebugLog("[MP Start] update error = 缺少房間識別資料或非房主 (isRoomHost=" + isRoomHost + ")", true);
       return;
     }
 
     var client = supabaseClient || initSupabaseClient();
     if (!client || typeof client.from !== "function") {
-      console.error("[MP Start] Supabase client 未能初始化");
+      appendMpDebugLog("[MP Start] update error = Supabase client 未能初始化", true);
       return;
     }
 
@@ -707,7 +771,7 @@
       var filterCol = activeRoomId ? "id" : "room_code";
       var filterVal = activeRoomId ? activeRoomId : activeRoomCode;
 
-      console.log("[MP Start] update started");
+      appendMpDebugLog("[MP Start] update started");
       var updateRes = await client
         .from("rooms")
         .update({ status: "playing" })
@@ -715,8 +779,9 @@
         .select("id, room_code, mode, player_count, status")
         .maybeSingle();
 
-      console.log("[MP Start] update error =", updateRes.error ? (updateRes.error.message || updateRes.error) : null);
-      console.log("[MP Start] update result =", updateRes.data || null);
+      var errText = updateRes.error ? (updateRes.error.message || String(updateRes.error)) : "null";
+      appendMpDebugLog("[MP Start] update error = " + errText, !!updateRes.error);
+      appendMpDebugLog("[MP Start] update result = " + (updateRes.data ? JSON.stringify(updateRes.data) : "null"));
 
       if (updateRes.error) {
         hostBtn.disabled = false;
@@ -730,14 +795,14 @@
         .maybeSingle();
 
       if (dbRes.error) {
-        console.error("[MP Start] 讀取 database row 錯誤：", dbRes.error.message || dbRes.error);
+        appendMpDebugLog("[MP Start] database status = 查詢錯誤 (" + (dbRes.error.message || dbRes.error) + ")", true);
         hostBtn.disabled = false;
         return;
       }
 
       var dbRow = dbRes.data || updateRes.data;
       var dbStatus = dbRow ? String(dbRow.status || "") : "";
-      console.log("[MP Start] database status =", dbStatus || null);
+      appendMpDebugLog("[MP Start] database status = " + (dbStatus || "null"), dbStatus.toLowerCase() !== "playing");
 
       if (!dbRow || dbStatus.toLowerCase() !== "playing") {
         hostBtn.disabled = false;
@@ -748,7 +813,7 @@
       if (dbRow.room_code) activeRoomCode = dbRow.room_code;
       renderSyncedRoomState(dbRow);
     } catch (e) {
-      console.error("[MP Start] 例外錯誤：", e && e.message ? e.message : e);
+      appendMpDebugLog("[MP Start] 例外錯誤 = " + (e && e.message ? e.message : String(e)), true);
       hostBtn.disabled = false;
     }
   }
@@ -1110,8 +1175,11 @@
   $("cancelJoinRoomBtn").onclick = function () { toggleJoinRoomBox(false); };
   $("confirmJoinRoomBtn").onclick = function () { joinRoomByCode(); };
   $("mpHostStartBtn").onclick = function () {
-    console.log("[MP Start] button clicked");
+    appendMpDebugLog("[MP Start] button clicked");
     hostStartMultiplayerRoom();
+  };
+  $("mpDebugClearBtn").onclick = function () {
+    clearMpDebugLog();
   };
   $("mpLeaveRoomBtn").onclick = function () { leaveMultiplayerRoomSync(); };
   $("testSupabaseBtn").onclick = function () { runSupabaseRoomsTableTest(); };
@@ -1417,4 +1485,4 @@
 </script>
 </body>
 </html>
-```[cite: 4, 6]
+```[cite: 3, 4, 6]
