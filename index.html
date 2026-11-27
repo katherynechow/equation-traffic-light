@@ -137,6 +137,25 @@
     background: #fdecec; border-color: var(--red); color: var(--red); font-weight: bold;
   }
 
+  /* 多人房間狀態同步面板 */
+  .mp-room-panel {
+    margin-top: 14px; padding: 16px; border-radius: 10px;
+    background: #f8fafc; border: 2px solid var(--line); line-height: 1.65;
+  }
+  .mp-room-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .mp-status-badge {
+    display: inline-block; padding: 4px 12px; border-radius: 999px;
+    font-size: 0.92rem; font-weight: bold; background: #fff3cd; color: #7a5200; border: 1px solid #f2b705;
+  }
+  .mp-status-badge.playing {
+    background: #e4f6ea; color: #166534; border-color: var(--green);
+  }
+  .mp-started-banner {
+    margin-top: 10px; padding: 12px; border-radius: 8px;
+    background: #e4f6ea; border: 2px solid var(--green); color: #14532d;
+    font-size: 1.1rem; font-weight: bold;
+  }
+
   /* Supabase 測試小按鈕與狀態 */
   .sb-test-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
   button.sm { font-size: 0.88rem; padding: 6px 12px; border-radius: 7px; }
@@ -256,6 +275,20 @@
         <button type="button" id="cancelJoinRoomBtn" class="alt">取消</button>
       </div>
       <div id="joinRoomResult" class="join-result-box hidden" aria-live="polite"></div>
+    </div>
+
+    <!-- 多人房間狀態同步區（房主可按「開始遊戲」更新 rooms.status；已加入玩家每 2 秒 polling 同步） -->
+    <div id="mpRoomSyncPanel" class="mp-room-panel hidden" aria-live="polite">
+      <div class="mp-room-header">
+        <div><strong>多人房間狀態同步</strong></div>
+        <span id="mpRoomStatusBadge" class="mp-status-badge">狀態：Waiting</span>
+      </div>
+      <div id="mpRoomMetaText"></div>
+      <div id="mpRoomStartedBanner" class="mp-started-banner hidden">🟢 遊戲開始</div>
+      <div class="buttons">
+        <button type="button" id="mpHostStartBtn" class="hidden">開始遊戲</button>
+        <button type="button" id="mpLeaveRoomBtn" class="alt">離開房間同步</button>
+      </div>
     </div>
 
     <div class="sb-test-row">
@@ -473,10 +506,16 @@
   var playerNames = []; // 保存玩家自訂或預設名稱
   var selectedSetter = ""; // 目前選中嘅出題玩家名稱
 
+  // 多人房間狀態同步變數（polling 每 2 秒）
+  var activeRoomCode = "";
+  var isRoomHost = false;
+  var activeRoomStatus = "";
+  var roomPollTimerId = null;
+
   var $ = function (id) { return document.getElementById(id); };
 
   // =====================================================================
-  // 4. Supabase 連線 + rooms table 測試、建立多人房間與加入房間
+  // 4. Supabase 連線 + rooms table 測試、建房、入房與狀態同步
   // =====================================================================
   function setSupabaseTestStatus(text, isError) {
     var el = $("supabaseTestStatus");
@@ -551,6 +590,124 @@
     return list;
   }
 
+  function stopRoomPolling() {
+    if (roomPollTimerId) {
+      clearInterval(roomPollTimerId);
+      roomPollTimerId = null;
+    }
+  }
+
+  function renderSyncedRoomState(roomData) {
+    var panel = $("mpRoomSyncPanel");
+    if (!activeRoomCode) {
+      panel.classList.add("hidden");
+      return;
+    }
+    panel.classList.remove("hidden");
+
+    var rawStatus = (roomData && roomData.status) ? String(roomData.status) : (activeRoomStatus || "waiting");
+    activeRoomStatus = rawStatus;
+    var isPlaying = rawStatus.toLowerCase() === "playing";
+
+    var badge = $("mpRoomStatusBadge");
+    badge.textContent = isPlaying ? "狀態：Playing / 遊戲開始" : ("狀態：" + rawStatus);
+    badge.className = isPlaying ? "mp-status-badge playing" : "mp-status-badge";
+
+    var roleText = isRoomHost ? "房主（iPhone / 建立者）" : "已加入玩家（iPad / 成員）";
+    var countText = (roomData && roomData.player_count) ? (roomData.player_count + " 位") : "-";
+    var modeText = (roomData && roomData.mode) ? formatRoomModeLabel(roomData.mode) : "-";
+
+    $("mpRoomMetaText").innerHTML =
+      "<div>Room Code：<strong>" + activeRoomCode + "</strong>（" + roleText + "）</div>" +
+      "<div>玩家人數：" + countText + "｜遊戲模式：" + modeText + "</div>";
+
+    var banner = $("mpRoomStartedBanner");
+    if (isPlaying) {
+      banner.textContent = "🟢 遊戲開始";
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+    }
+
+    var hostBtn = $("mpHostStartBtn");
+    if (isRoomHost) {
+      hostBtn.classList.remove("hidden");
+      hostBtn.disabled = isPlaying;
+      hostBtn.textContent = isPlaying ? "遊戲已開始" : "開始遊戲";
+    } else {
+      hostBtn.classList.add("hidden");
+    }
+  }
+
+  async function pollRoomStatusOnce() {
+    if (!activeRoomCode) return;
+    var client = supabaseClient || initSupabaseClient();
+    if (!client || typeof client.from !== "function") return;
+
+    try {
+      var res = await client
+        .from("rooms")
+        .select("room_code, mode, player_count, status")
+        .eq("room_code", activeRoomCode)
+        .maybeSingle();
+
+      if (!res.error && res.data) {
+        renderSyncedRoomState(res.data);
+      }
+    } catch (e) {
+      // 忽略單次 polling 暫時網絡波動，下一次 2 秒後再查
+    }
+  }
+
+  function startRoomPolling(code, asHost, initialRoomData) {
+    stopRoomPolling();
+    activeRoomCode = code;
+    isRoomHost = !!asHost;
+    activeRoomStatus = (initialRoomData && initialRoomData.status) ? initialRoomData.status : "waiting";
+    renderSyncedRoomState(initialRoomData || { room_code: code, status: activeRoomStatus });
+
+    pollRoomStatusOnce();
+    roomPollTimerId = setInterval(function () {
+      pollRoomStatusOnce();
+    }, 2000);
+  }
+
+  async function hostStartMultiplayerRoom() {
+    if (!activeRoomCode || !isRoomHost) return;
+    var client = supabaseClient || initSupabaseClient();
+    if (!client || typeof client.from !== "function") return;
+
+    var hostBtn = $("mpHostStartBtn");
+    hostBtn.disabled = true;
+
+    try {
+      var res = await client
+        .from("rooms")
+        .update({ status: "playing" })
+        .eq("room_code", activeRoomCode)
+        .select("room_code, mode, player_count, status")
+        .maybeSingle();
+
+      if (!res.error && res.data) {
+        renderSyncedRoomState(res.data);
+      } else {
+        activeRoomStatus = "playing";
+        renderSyncedRoomState({ room_code: activeRoomCode, status: "playing" });
+      }
+    } catch (e) {
+      hostBtn.disabled = false;
+    }
+  }
+
+  function leaveMultiplayerRoomSync() {
+    stopRoomPolling();
+    activeRoomCode = "";
+    isRoomHost = false;
+    activeRoomStatus = "";
+    $("mpRoomSyncPanel").classList.add("hidden");
+    $("mpRoomStartedBanner").classList.add("hidden");
+  }
+
   async function createMultiplayerRoom() {
     var btn = $("createRoomBtn");
     var client = supabaseClient || initSupabaseClient();
@@ -597,6 +754,7 @@
       } else {
         var createdCode = (res.data && res.data.room_code) ? res.data.room_code : roomCode;
         showRoomStatus("房間建立成功", createdCode, false);
+        startRoomPolling(createdCode, true, res.data);
       }
     } catch (err) {
       var errMsg = (err && err.message) ? err.message : "連線發生錯誤";
@@ -670,14 +828,16 @@
       }
 
       var room = res.data;
+      var joinedCode = room.room_code || code;
       showJoinRoomResult(
         "<div><strong>成功加入房間</strong></div>" +
-        "<div>Room Code：" + (room.room_code || code) + "</div>" +
+        "<div>Room Code：" + joinedCode + "</div>" +
         "<div>玩家人數：" + (room.player_count || "-") + " 位</div>" +
         "<div>遊戲模式：" + formatRoomModeLabel(room.mode) + "</div>" +
         "<div>目前狀態：" + (room.status || "-") + "</div>",
         false
       );
+      startRoomPolling(joinedCode, false, room);
     } catch (err) {
       var errMsg = (err && err.message) ? err.message : "連線發生錯誤";
       showJoinRoomResult("查詢房間時發生錯誤：" + errMsg, true);
@@ -894,6 +1054,8 @@
   $("joinRoomBtn").onclick = function () { toggleJoinRoomBox(true); };
   $("cancelJoinRoomBtn").onclick = function () { toggleJoinRoomBox(false); };
   $("confirmJoinRoomBtn").onclick = function () { joinRoomByCode(); };
+  $("mpHostStartBtn").onclick = function () { hostStartMultiplayerRoom(); };
+  $("mpLeaveRoomBtn").onclick = function () { leaveMultiplayerRoomSync(); };
   $("testSupabaseBtn").onclick = function () { runSupabaseRoomsTableTest(); };
 
   // 選擇玩家人數邏輯（2–8 位）
