@@ -605,7 +605,12 @@
     }
     panel.classList.remove("hidden");
 
-    var rawStatus = (roomData && roomData.status) ? String(roomData.status) : (activeRoomStatus || "waiting");
+    var incomingStatus = (roomData && roomData.status) ? String(roomData.status) : "";
+    var currentStatus = activeRoomStatus || "waiting";
+    if (currentStatus.toLowerCase() === "playing" && incomingStatus.toLowerCase() !== "playing") {
+      incomingStatus = "playing";
+    }
+    var rawStatus = incomingStatus || currentStatus;
     activeRoomStatus = rawStatus;
     var isPlaying = rawStatus.toLowerCase() === "playing";
 
@@ -652,6 +657,10 @@
         .maybeSingle();
 
       if (!res.error && res.data) {
+        var polledStatus = String(res.data.status || "");
+        if (activeRoomStatus.toLowerCase() === "playing" && polledStatus.toLowerCase() !== "playing") {
+          return;
+        }
         renderSyncedRoomState(res.data);
       }
     } catch (e) {
@@ -1359,3 +1368,9 @@
 </script>
 </body>
 </html>
+```[cite: 3]
+
+### 測試驗證方式
+1. 喺 iPhone 建立房間並記低 Room Code（例如 `TFL8U8`），再喺 iPad 輸入同一 Room Code 加入，確認兩部裝置初時都顯示 `waiting`[cite: 3]。
+2. 喺 iPhone 撳「開始遊戲」，等 2 秒以上，確認 iPhone 畫面維持顯示 `Playing / 遊戲開始` 同 `🟢 遊戲開始`，唔會再跳返做 `waiting`[cite: 3]。
+3. 同時觀察 iPad 畫面，大約 2 秒內會透過 polling 自動更新為 `Playing / 遊戲開始` 同 `🟢 遊戲開始`[cite: 3]。
