@@ -159,6 +159,21 @@
   .mp-debug-list li { padding: 2px 0; border-bottom: 1px dashed rgba(148, 163, 184, 0.2); }
   .mp-debug-list li:last-child { border-bottom: 0; }
 
+  /* 多人猜測同步紀錄 */
+  .mp-guess-feed {
+    margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line);
+  }
+  .mp-guess-feed-title {
+    font-size: 0.92rem; font-weight: bold; margin-bottom: 8px;
+  }
+  .mp-guess-item {
+    margin-bottom: 10px; padding: 8px 10px; border-radius: 8px;
+    background: #fff; border: 1px solid var(--line);
+  }
+  .mp-guess-item-label {
+    font-size: 0.88rem; font-weight: bold; margin-bottom: 6px; color: var(--ink);
+  }
+
   /* 多人房間狀態同步面板 */
   .mp-room-panel {
     margin-top: 14px; padding: 16px; border-radius: 10px;
@@ -307,6 +322,10 @@
       </div>
       <div id="mpRoomMetaText"></div>
       <div id="mpRoomStartedBanner" class="mp-started-banner hidden">🟢 遊戲開始</div>
+      <div id="mpGuessFeed" class="mp-guess-feed hidden">
+        <div class="mp-guess-feed-title">多人猜測同步紀錄</div>
+        <div id="mpGuessFeedList"></div>
+      </div>
       <div class="buttons">
         <button type="button" id="mpHostStartBtn" class="hidden">開始遊戲</button>
         <button type="button" id="mpLeaveRoomBtn" class="alt">離開房間同步</button>
@@ -570,6 +589,8 @@
   var mpCurrentScreen = ""; // "", "mp_setting", "mp_waiting_question", "mp_question_ready"
   var currentPlayerName = "";
   var mpDebugLogs = [];
+  var mpSyncedGuesses = [];
+  var mpLastRenderedGuessKey = "";
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -699,6 +720,77 @@
     $("mpQuestionReadyPanel").classList.remove("hidden");
   }
 
+  function getCurrentMpPlayerName(roomData) {
+    if (currentPlayerName && currentPlayerName.trim()) {
+      return currentPlayerName.trim().slice(0, 12);
+    }
+    if (!isRoomHost) {
+      var playersArr = (roomData && Array.isArray(roomData.players)) ? roomData.players : [];
+      for (var i = 0; i < playersArr.length; i++) {
+        if (playersArr[i] && playersArr[i].name && playersArr[i].name !== roomData.setter_name) {
+          return String(playersArr[i].name);
+        }
+      }
+      return "玩家 A";
+    }
+    return (roomData && roomData.setter_name) ? String(roomData.setter_name) : (selectedSetter || "玩家 A");
+  }
+
+  function renderMultiplayerGuessFeed(guessesList) {
+    var feedBox = $("mpGuessFeed");
+    var listEl = $("mpGuessFeedList");
+    if (!feedBox || !listEl) return;
+
+    var list = Array.isArray(guessesList) ? guessesList : [];
+    mpSyncedGuesses = list;
+
+    if (list.length === 0) {
+      feedBox.classList.add("hidden");
+      listEl.innerHTML = "";
+      mpLastRenderedGuessKey = "";
+      return;
+    }
+
+    var signature = list.map(function (g) {
+      return (g.player || "") + "#" + (g.attempt || "") + "#" + (g.guess || "");
+    }).join("|");
+
+    if (signature === mpLastRenderedGuessKey) return;
+    mpLastRenderedGuessKey = signature;
+
+    feedBox.classList.remove("hidden");
+    listEl.innerHTML = "";
+
+    for (var i = list.length - 1; i >= 0; i--) {
+      var item = list[i];
+      var guessText = String(item.guess || "");
+      var colors = Array.isArray(item.colors) ? item.colors : [];
+      var playerLabel = String(item.player || "玩家");
+      var attemptNum = item.attempt || (i + 1);
+
+      var card = document.createElement("div");
+      card.className = "mp-guess-item";
+
+      var labelDiv = document.createElement("div");
+      labelDiv.className = "mp-guess-item-label";
+      labelDiv.textContent = playerLabel + " 已提交第 " + attemptNum + " 次猜測";
+      card.appendChild(labelDiv);
+
+      var rowDiv = document.createElement("div");
+      rowDiv.className = "row";
+      rowDiv.style.marginBottom = "0";
+      for (var c = 0; c < Math.min(9, guessText.length); c++) {
+        var cell = document.createElement("div");
+        var colorClass = colors[c] || "red";
+        cell.className = "cell " + colorClass;
+        cell.textContent = guessText[c];
+        rowDiv.appendChild(cell);
+      }
+      card.appendChild(rowDiv);
+      listEl.appendChild(card);
+    }
+  }
+
   function renderSyncedRoomState(roomData) {
     var panel = $("mpRoomSyncPanel");
     if (!activeRoomCode) {
@@ -794,6 +886,10 @@
         }
       }
     }
+
+    if (roomData && Array.isArray(roomData.guesses)) {
+      renderMultiplayerGuessFeed(roomData.guesses);
+    }
   }
 
   async function pollRoomStatusOnce() {
@@ -804,7 +900,7 @@
     try {
       var query = client
         .from("rooms")
-        .select("id, room_code, mode, player_count, setter_name, secret_equation, status");
+        .select("id, room_code, mode, player_count, players, setter_name, secret_equation, status, guesses");
       if (activeRoomId) {
         query = query.eq("id", activeRoomId);
       } else {
@@ -902,7 +998,7 @@
         .from("rooms")
         .update({ status: "playing" })
         .eq(filterCol, filterVal)
-        .select("id, room_code, mode, player_count, setter_name, secret_equation, status")
+        .select("id, room_code, mode, player_count, players, setter_name, secret_equation, status, guesses")
         .maybeSingle();
 
       var errText = updateRes.error ? (updateRes.error.message || String(updateRes.error)) : "null";
@@ -916,7 +1012,7 @@
 
       var dbRes = await client
         .from("rooms")
-        .select("id, room_code, mode, player_count, setter_name, secret_equation, status")
+        .select("id, room_code, mode, player_count, players, setter_name, secret_equation, status, guesses")
         .eq(filterCol, filterVal)
         .maybeSingle();
 
@@ -951,8 +1047,12 @@
     isRoomHost = false;
     activeRoomStatus = "";
     mpCurrentScreen = "";
+    mpSyncedGuesses = [];
+    mpLastRenderedGuessKey = "";
     $("mpRoomSyncPanel").classList.add("hidden");
     $("mpRoomStartedBanner").classList.add("hidden");
+    $("mpGuessFeed").classList.add("hidden");
+    $("mpGuessFeedList").innerHTML = "";
     $("randomBtn").classList.remove("hidden");
     $("backSetterBtn").textContent = "返回選擇出題玩家";
   }
@@ -1062,7 +1162,7 @@
     try {
       var res = await client
         .from("rooms")
-        .select("id, room_code, mode, player_count, setter_name, secret_equation, status")
+        .select("id, room_code, mode, player_count, players, setter_name, secret_equation, status, guesses")
         .eq("room_code", code)
         .maybeSingle();
 
@@ -1599,7 +1699,7 @@
           status: "question_ready"
         })
         .eq(filterCol, filterVal)
-        .select("id, room_code, mode, player_count, setter_name, secret_equation, status")
+        .select("id, room_code, mode, player_count, players, setter_name, secret_equation, status, guesses")
         .maybeSingle();
 
       if (res.error) {
@@ -1646,6 +1746,55 @@
 
   $("randomBtn").onclick = function () { startGame(randomEquation()); };
 
+  async function syncMultiplayerGuessToRoom(playerName, attemptNum, guessText, colorsArr) {
+    var client = supabaseClient || initSupabaseClient();
+    if (!activeRoomCode || !client || typeof client.from !== "function") return;
+
+    try {
+      var filterCol = activeRoomId ? "id" : "room_code";
+      var filterVal = activeRoomId ? activeRoomId : activeRoomCode;
+
+      var latestRes = await client
+        .from("rooms")
+        .select("id, room_code, mode, player_count, players, setter_name, status, guesses")
+        .eq(filterCol, filterVal)
+        .maybeSingle();
+
+      var existingGuesses = (latestRes && !latestRes.error && latestRes.data && Array.isArray(latestRes.data.guesses))
+        ? latestRes.data.guesses.slice()
+        : mpSyncedGuesses.slice();
+
+      var entry = {
+        player: playerName,
+        attempt: attemptNum,
+        guess: guessText,
+        colors: colorsArr,
+        at: new Date().toISOString()
+      };
+      existingGuesses.push(entry);
+
+      var updRes = await client
+        .from("rooms")
+        .update({ guesses: existingGuesses })
+        .eq(filterCol, filterVal)
+        .select("id, room_code, mode, player_count, players, setter_name, status, guesses")
+        .maybeSingle();
+
+      if (!updRes.error) {
+        console.log("[MP Guess] synced", entry);
+        if (updRes.data && Array.isArray(updRes.data.guesses)) {
+          renderMultiplayerGuessFeed(updRes.data.guesses);
+        } else {
+          renderMultiplayerGuessFeed(existingGuesses);
+        }
+      } else {
+        console.error("[MP Guess] sync error:", updRes.error.message || updRes.error);
+      }
+    } catch (err) {
+      console.error("[MP Guess] sync exception:", err && err.message ? err.message : err);
+    }
+  }
+
   function submitGuess() {
     if (gameOver || !guessCells.isFull()) return;
     var text = guessCells.text();
@@ -1653,6 +1802,11 @@
     $("count").textContent = guessCount;
 
     var colors = compare(text, secret);
+    if (activeRoomCode && mpCurrentScreen === "mp_guessing") {
+      console.log("[MP Guess] submit", { attempt: guessCount, guess: text });
+      console.log("[MP Guess] result", colors);
+    }
+
     var row = document.createElement("div");
     row.className = "row";
     for (var i = 0; i < 9; i++) {
@@ -1665,6 +1819,11 @@
     guessCells.clear();
     $("guessBtn").disabled = true;
     guessCells.focus();
+
+    if (activeRoomCode && mpCurrentScreen === "mp_guessing") {
+      var playerLabel = getCurrentMpPlayerName({ setter_name: selectedSetter });
+      syncMultiplayerGuessToRoom(playerLabel, guessCount, text, colors);
+    }
 
     if (text === secret) {
       gameOver = true;
@@ -1690,4 +1849,3 @@
 </script>
 </body>
 </html>
-```[cite: 12]
