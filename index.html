@@ -424,6 +424,32 @@
     </div>
   </section>
 
+  <!-- 多人房間：其他玩家等待出題畫面 -->
+  <section class="panel hidden" id="mpWaitSetterPanel">
+    <div class="game-meta-bar">
+      <div class="active-mode-tag" id="mpWaitRoomTag">房間：------</div>
+      <div class="active-mode-tag" id="mpWaitModeTag">模式：👤 玩家出題</div>
+    </div>
+    <h2>等待出題</h2>
+    <p id="mpWaitSetterDesc">出題玩家正在設定 9 格方程式答案，請稍候...</p>
+    <div class="buttons">
+      <button type="button" id="mpWaitLeaveBtn" class="alt">返回模式選擇</button>
+    </div>
+  </section>
+
+  <!-- 多人房間：出題已完成（question ready）畫面 -->
+  <section class="panel hidden" id="mpQuestionReadyPanel">
+    <div class="game-meta-bar">
+      <div class="active-mode-tag" id="mpReadyRoomTag">房間：------</div>
+      <div class="active-mode-tag" id="mpReadyRoleTag">狀態：出題已完成</div>
+    </div>
+    <h2>✅ 出題已完成</h2>
+    <p id="mpQuestionReadyDesc">出題玩家已完成設定方程式，已進入「出題已完成（question_ready）」狀態，準備進入下一步。</p>
+    <div class="buttons">
+      <button type="button" id="mpReadyBackBtn" class="alt">返回模式選擇</button>
+    </div>
+  </section>
+
   <!-- 第一步 設定答案（玩家出題模式） -->
   <section class="panel hidden" id="setupPanel">
     <h2 id="setupTitle">設定答案</h2>
@@ -541,6 +567,8 @@
   var isRoomHost = false;
   var activeRoomStatus = "";
   var roomPollTimerId = null;
+  var mpCurrentScreen = ""; // "", "mp_setting", "mp_waiting_question", "mp_question_ready"
+  var currentPlayerName = "";
   var mpDebugLogs = [];
 
   var $ = function (id) { return document.getElementById(id); };
@@ -628,6 +656,49 @@
     }
   }
 
+  function showMultiplayerSetupForSetter(roomData) {
+    var setterLabel = (roomData && roomData.setter_name) ? roomData.setter_name : (selectedSetter || ALL_SETTERS[0]);
+    selectedSetter = setterLabel;
+    mpCurrentScreen = "mp_setting";
+    hideAllPanels();
+    $("setupTitle").textContent = "設定答案 — " + setterLabel + "（房間：" + activeRoomCode + "）";
+    $("setupDesc").textContent = "請 " + setterLabel + " 用下面嘅按鈕，喺 9 個格入面逐格填一個字（可用 0 至 9 及 + - * / ^ =），建立一條成立嘅 9 字符方程式，完成後按「完成出題」。";
+    $("randomBtn").classList.add("hidden");
+    $("backSetterBtn").textContent = "返回模式選擇";
+    $("setupPanel").classList.remove("hidden");
+    setActive(secretCells);
+    secretCells.clear();
+    secretCells.disable(false);
+    $("startBtn").disabled = true;
+    $("setupMsg").textContent = "";
+    secretCells.focus();
+  }
+
+  function showMultiplayerWaitForSetter(roomData) {
+    var setterLabel = (roomData && roomData.setter_name) ? roomData.setter_name : "出題玩家";
+    mpCurrentScreen = "mp_waiting_question";
+    hideAllPanels();
+    setActive(null);
+    $("mpWaitRoomTag").textContent = "房間：" + activeRoomCode;
+    $("mpWaitModeTag").textContent = "模式：👤 玩家出題";
+    $("mpWaitSetterDesc").textContent = "正在等待出題玩家（" + setterLabel + "）設定 9 格方程式答案，完成後會自動同步...";
+    $("mpWaitSetterPanel").classList.remove("hidden");
+  }
+
+  function showMultiplayerQuestionReady(roomData) {
+    var setterLabel = (roomData && roomData.setter_name) ? roomData.setter_name : "出題玩家";
+    mpCurrentScreen = "mp_question_ready";
+    hideAllPanels();
+    setActive(null);
+    secretCells.clear();
+    $("mpReadyRoomTag").textContent = "房間：" + activeRoomCode;
+    $("mpReadyRoleTag").textContent = isRoomHost ? "身分：房主 / 出題玩家" : "身分：房間玩家";
+    $("mpQuestionReadyDesc").textContent = isRoomHost
+      ? "✅ 你已將 9 格方程式答案寫入 Supabase，房間狀態已更新為「出題已完成（question_ready）」，其他玩家已同步收到。"
+      : "✅ 出題玩家（" + setterLabel + "）已完成出題！房間狀態已同步更新為「出題已完成（question_ready）」。";
+    $("mpQuestionReadyPanel").classList.remove("hidden");
+  }
+
   function renderSyncedRoomState(roomData) {
     var panel = $("mpRoomSyncPanel");
     if (!activeRoomCode) {
@@ -638,22 +709,44 @@
 
     var rawStatus = (roomData && roomData.status) ? String(roomData.status) : (activeRoomStatus || "waiting");
     activeRoomStatus = rawStatus;
-    var isPlaying = rawStatus.toLowerCase() === "playing";
+    var statusLower = rawStatus.toLowerCase();
+    var isPlaying = statusLower === "playing";
+    var isQuestionReady = statusLower === "question_ready";
+    var isStarted = isPlaying || isQuestionReady;
+    var roomMode = (roomData && roomData.mode) ? String(roomData.mode) : (selectedMode || "player");
+    var roomSetterName = (roomData && roomData.setter_name) ? String(roomData.setter_name) : (selectedSetter || "");
+    var resolvedPlayerName = currentPlayerName || (playerNames && playerNames[0]) || (isRoomHost ? roomSetterName : "");
+    currentPlayerName = resolvedPlayerName;
+
+    console.log("[MP Sync] status =", rawStatus);
+    console.log("[MP Sync] mode =", roomMode);
+    console.log("[MP Sync] setter_name =", roomSetterName || null);
+    console.log("[MP Sync] isHost =", !!isRoomHost);
+    console.log("[MP Sync] currentPlayerName =", resolvedPlayerName || null);
 
     var badge = $("mpRoomStatusBadge");
-    badge.textContent = isPlaying ? "狀態：Playing / 遊戲開始" : ("狀態：" + rawStatus);
-    badge.className = isPlaying ? "mp-status-badge playing" : "mp-status-badge";
+    if (isQuestionReady) {
+      badge.textContent = "狀態：出題已完成 (question_ready)";
+    } else if (isPlaying) {
+      badge.textContent = "狀態：Playing / 遊戲開始";
+    } else {
+      badge.textContent = "狀態：" + rawStatus;
+    }
+    badge.className = isStarted ? "mp-status-badge playing" : "mp-status-badge";
 
     var roleText = isRoomHost ? "房主（iPhone / 建立者）" : "已加入玩家（iPad / 成員）";
     var countText = (roomData && roomData.player_count) ? (roomData.player_count + " 位") : "-";
-    var modeText = (roomData && roomData.mode) ? formatRoomModeLabel(roomData.mode) : "-";
+    var modeText = roomMode ? formatRoomModeLabel(roomMode) : "-";
 
     $("mpRoomMetaText").innerHTML =
       "<div>Room Code：<strong>" + activeRoomCode + "</strong>（" + roleText + "）</div>" +
       "<div>玩家人數：" + countText + "｜遊戲模式：" + modeText + "</div>";
 
     var banner = $("mpRoomStartedBanner");
-    if (isPlaying) {
+    if (isQuestionReady) {
+      banner.textContent = "✅ 出題已完成";
+      banner.classList.remove("hidden");
+    } else if (isPlaying) {
       banner.textContent = "🟢 遊戲開始";
       banner.classList.remove("hidden");
     } else {
@@ -663,10 +756,29 @@
     var hostBtn = $("mpHostStartBtn");
     if (isRoomHost) {
       hostBtn.classList.remove("hidden");
-      hostBtn.disabled = isPlaying;
-      hostBtn.textContent = isPlaying ? "遊戲已開始" : "開始遊戲";
+      hostBtn.disabled = isStarted;
+      hostBtn.textContent = isStarted ? "遊戲已開始" : "開始遊戲";
     } else {
       hostBtn.classList.add("hidden");
+    }
+
+    // 當多人房間進入 playing 且 mode === "player" 時，切換至對應出題／等待畫面
+    if (roomMode === "player" && isPlaying) {
+      if (isRoomHost) {
+        console.log("[MP Sync] rendering setter setup screen");
+        if (mpCurrentScreen !== "mp_setting") {
+          showMultiplayerSetupForSetter(roomData);
+        }
+      } else {
+        console.log("[MP Sync] rendering waiting-for-setter screen");
+        if (mpCurrentScreen !== "mp_waiting_question") {
+          showMultiplayerWaitForSetter(roomData);
+        }
+      }
+    } else if (roomMode === "player" && isQuestionReady) {
+      if (mpCurrentScreen !== "mp_question_ready") {
+        showMultiplayerQuestionReady(roomData);
+      }
     }
   }
 
@@ -678,7 +790,7 @@
     try {
       var query = client
         .from("rooms")
-        .select("id, room_code, mode, player_count, status");
+        .select("id, room_code, mode, player_count, setter_name, status");
       if (activeRoomId) {
         query = query.eq("id", activeRoomId);
       } else {
@@ -776,7 +888,7 @@
         .from("rooms")
         .update({ status: "playing" })
         .eq(filterCol, filterVal)
-        .select("id, room_code, mode, player_count, status")
+        .select("id, room_code, mode, player_count, setter_name, status")
         .maybeSingle();
 
       var errText = updateRes.error ? (updateRes.error.message || String(updateRes.error)) : "null";
@@ -790,7 +902,7 @@
 
       var dbRes = await client
         .from("rooms")
-        .select("id, room_code, mode, player_count, status")
+        .select("id, room_code, mode, player_count, setter_name, status")
         .eq(filterCol, filterVal)
         .maybeSingle();
 
@@ -824,8 +936,11 @@
     activeRoomCode = "";
     isRoomHost = false;
     activeRoomStatus = "";
+    mpCurrentScreen = "";
     $("mpRoomSyncPanel").classList.add("hidden");
     $("mpRoomStartedBanner").classList.add("hidden");
+    $("randomBtn").classList.remove("hidden");
+    $("backSetterBtn").textContent = "返回選擇出題玩家";
   }
 
   async function createMultiplayerRoom() {
@@ -933,7 +1048,7 @@
     try {
       var res = await client
         .from("rooms")
-        .select("id, room_code, mode, player_count, status")
+        .select("id, room_code, mode, player_count, setter_name, status")
         .eq("room_code", code)
         .maybeSingle();
 
@@ -1150,6 +1265,8 @@
     $("playerCountPanel").classList.add("hidden");
     $("playerNamesPanel").classList.add("hidden");
     $("setterPanel").classList.add("hidden");
+    $("mpWaitSetterPanel").classList.add("hidden");
+    $("mpQuestionReadyPanel").classList.add("hidden");
     $("setupPanel").classList.add("hidden");
     $("gamePanel").classList.add("hidden");
     $("winPanel").classList.add("hidden");
@@ -1320,6 +1437,8 @@
   function showSetupForPlayer() {
     var setterLabel = selectedSetter || ALL_SETTERS[0];
     hideAllPanels();
+    $("randomBtn").classList.remove("hidden");
+    $("backSetterBtn").textContent = "返回選擇出題玩家";
     $("setupTitle").textContent = "設定答案 — " + setterLabel;
     $("setupDesc").textContent = "請 " + setterLabel + " 用下面嘅按鈕，喺 9 個格入面逐格填一個字（可用 0 至 9 及 + - * / ^ =），建立一條成立嘅 9 字符方程式，完成後按「完成出題」。";
     $("setupPanel").classList.remove("hidden");
@@ -1340,6 +1459,8 @@
     selectPlayerCount("2");
     selectSetter("");
     hideAllPanels();
+    $("randomBtn").classList.remove("hidden");
+    $("backSetterBtn").textContent = "返回選擇出題玩家";
     $("board").innerHTML = "";
     $("winPanel").textContent = "";
     $("winPanel").className = "panel hidden";
@@ -1389,7 +1510,22 @@
   $("backSetterBtn").onclick = function () {
     secretCells.clear();
     $("setupMsg").textContent = "";
+    if (activeRoomCode && mpCurrentScreen === "mp_setting") {
+      leaveMultiplayerRoomSync();
+      showModeSelection();
+      return;
+    }
     showSetterSelection();
+  };
+
+  $("mpWaitLeaveBtn").onclick = function () {
+    leaveMultiplayerRoomSync();
+    showModeSelection();
+  };
+
+  $("mpReadyBackBtn").onclick = function () {
+    leaveMultiplayerRoomSync();
+    showModeSelection();
   };
 
   function startGame(text) {
@@ -1425,6 +1561,57 @@
     startTimer();
   }
 
+  async function submitMultiplayerSecretEquation(equationText) {
+    var client = supabaseClient || initSupabaseClient();
+    if (!client || typeof client.from !== "function") {
+      $("setupMsg").textContent = "Supabase 連線失敗：未能初始化 client。";
+      $("setupMsg").className = "message error";
+      return;
+    }
+
+    var startBtnEl = $("startBtn");
+    startBtnEl.disabled = true;
+    $("setupMsg").textContent = "正在儲存答案至 Supabase...";
+    $("setupMsg").className = "message";
+
+    try {
+      var filterCol = activeRoomId ? "id" : "room_code";
+      var filterVal = activeRoomId ? activeRoomId : activeRoomCode;
+
+      var res = await client
+        .from("rooms")
+        .update({
+          secret_equation: equationText,
+          status: "question_ready"
+        })
+        .eq(filterCol, filterVal)
+        .select("id, room_code, mode, player_count, setter_name, status")
+        .maybeSingle();
+
+      if (res.error) {
+        $("setupMsg").textContent = "儲存答案失敗：" + (res.error.message || "資料庫更新錯誤");
+        $("setupMsg").className = "message error";
+        startBtnEl.disabled = false;
+        return;
+      }
+
+      $("setupMsg").textContent = "";
+      secretCells.clear();
+      var updatedRow = res.data || {
+        id: activeRoomId,
+        room_code: activeRoomCode,
+        mode: "player",
+        setter_name: selectedSetter,
+        status: "question_ready"
+      };
+      renderSyncedRoomState(updatedRow);
+    } catch (e) {
+      $("setupMsg").textContent = "儲存答案失敗：" + (e && e.message ? e.message : "連線錯誤");
+      $("setupMsg").className = "message error";
+      startBtnEl.disabled = false;
+    }
+  }
+
   $("startBtn").onclick = function () {
     if (!secretCells.isFull()) return;
     var text = secretCells.text();
@@ -1432,6 +1619,10 @@
     if (problem) {
       $("setupMsg").textContent = problem;
       $("setupMsg").className = "message error";
+      return;
+    }
+    if (activeRoomCode && isRoomHost && mpCurrentScreen === "mp_setting") {
+      submitMultiplayerSecretEquation(text);
       return;
     }
     $("setupMsg").textContent = "";
@@ -1485,4 +1676,3 @@
 </script>
 </body>
 </html>
-```[cite: 3, 4, 6]
