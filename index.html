@@ -330,13 +330,6 @@
         <button type="button" id="mpHostStartBtn" class="hidden">開始遊戲</button>
         <button type="button" id="mpLeaveRoomBtn" class="alt">離開房間同步</button>
       </div>
-      <div id="mpDebugBox" class="mp-debug-box">
-        <div class="mp-debug-header">
-          <strong>Debug Log（[MP Start]）</strong>
-          <button type="button" id="mpDebugClearBtn" class="mp-debug-clear-btn">清除</button>
-        </div>
-        <ul id="mpDebugLogList" class="mp-debug-list"></ul>
-      </div>
     </div>
 
     <div class="sb-test-row">
@@ -507,6 +500,13 @@
 
   <section class="panel hidden" id="winPanel"></section>
   <section id="board"></section>
+  <div id="mpDebugBox" class="mp-debug-box hidden">
+    <div class="mp-debug-header">
+      <strong>Debug Log（Multiplayer）</strong>
+      <button type="button" id="mpDebugClearBtn" class="mp-debug-clear-btn">清除</button>
+    </div>
+    <ul id="mpDebugLogList" class="mp-debug-list"></ul>
+  </div>
 </main>
 
 <!-- ===================================================================== -->
@@ -756,6 +756,9 @@
 
     var list = normalizeMpGuesses(guessesList);
     mpSyncedGuesses = list;
+    if (list.length > 0) {
+      appendMpDebugLog("DEBUG: rendering guess feed");
+    }
     console.log("[MP Guess] render feed", list.length);
 
     if (list.length === 0) {
@@ -807,11 +810,14 @@
 
   function renderSyncedRoomState(roomData) {
     var panel = $("mpRoomSyncPanel");
+    var debugBox = $("mpDebugBox");
     if (!activeRoomCode) {
       panel.classList.add("hidden");
+      if (debugBox) debugBox.classList.add("hidden");
       return;
     }
     panel.classList.remove("hidden");
+    if (debugBox) debugBox.classList.remove("hidden");
 
     var rawStatus = (roomData && roomData.status) ? String(roomData.status) : (activeRoomStatus || "waiting");
     activeRoomStatus = rawStatus;
@@ -927,7 +933,14 @@
       var res = await query.maybeSingle();
 
       if (res.error) {
-        console.error("[MP Poll] 查詢失敗：", res.error.message || res.error);
+        var pollErrStr = res.error.message || JSON.stringify(res.error);
+        if (isRoomHost) {
+          appendMpDebugLog("DEBUG: HOST POLL");
+          appendMpDebugLog("DEBUG: HOST POLL ERROR = " + pollErrStr, true);
+        } else {
+          appendMpDebugLog("DEBUG: POLL ERROR = " + pollErrStr, true);
+        }
+        console.error("[MP Poll] 查詢失敗：", pollErrStr);
         return;
       }
 
@@ -935,6 +948,8 @@
         if (res.data.id) activeRoomId = res.data.id;
         var polledGuesses = normalizeMpGuesses(res.data.guesses);
         if (isRoomHost) {
+          appendMpDebugLog("DEBUG: HOST POLL");
+          appendMpDebugLog("DEBUG: HOST POLL guesses = " + polledGuesses.length);
           console.log("[MP Guess] host poll", { roomId: activeRoomId, roomCode: activeRoomCode, status: res.data.status });
           console.log("[MP Guess] host received guesses", polledGuesses.length);
         } else {
@@ -970,6 +985,10 @@
     mpDebugLogs.push({ text: line, err: !!isErr });
     if (mpDebugLogs.length > 25) {
       mpDebugLogs = mpDebugLogs.slice(mpDebugLogs.length - 25);
+    }
+    var debugBoxEl = $("mpDebugBox");
+    if (debugBoxEl && activeRoomCode) {
+      debugBoxEl.classList.remove("hidden");
     }
     var listEl = $("mpDebugLogList");
     if (listEl) {
@@ -1075,6 +1094,7 @@
     mpLastRenderedGuessKey = "";
     $("mpRoomSyncPanel").classList.add("hidden");
     $("mpRoomStartedBanner").classList.add("hidden");
+    if ($("mpDebugBox")) $("mpDebugBox").classList.add("hidden");
     $("mpGuessFeed").classList.add("hidden");
     $("mpGuessFeedList").innerHTML = "";
     $("randomBtn").classList.remove("hidden");
@@ -1771,8 +1791,14 @@
   $("randomBtn").onclick = function () { startGame(randomEquation()); };
 
   async function syncMultiplayerGuessToRoom(playerName, attemptNum, guessText, colorsArr) {
+    appendMpDebugLog("DEBUG: sync START");
+    appendMpDebugLog("DEBUG: sync room = " + (activeRoomId || activeRoomCode || "(empty)") + " (code=" + (activeRoomCode || "(empty)") + ")");
+
     var client = supabaseClient || initSupabaseClient();
-    if (!activeRoomCode || !client || typeof client.from !== "function") return;
+    if (!activeRoomCode || !client || typeof client.from !== "function") {
+      appendMpDebugLog("DEBUG: update ERROR = missing activeRoomCode or supabaseClient", true);
+      return;
+    }
 
     try {
       var filterCol = activeRoomId ? "id" : "room_code";
@@ -1784,9 +1810,15 @@
         .eq(filterCol, filterVal)
         .maybeSingle();
 
+      if (latestRes && latestRes.error) {
+        appendMpDebugLog("DEBUG: sync fetch ERROR = " + (latestRes.error.message || JSON.stringify(latestRes.error)), true);
+      }
+
       var existingGuesses = (latestRes && !latestRes.error && latestRes.data)
         ? normalizeMpGuesses(latestRes.data.guesses).slice()
         : normalizeMpGuesses(mpSyncedGuesses).slice();
+
+      appendMpDebugLog("DEBUG: existing guesses count = " + existingGuesses.length);
 
       var entry = {
         player: playerName,
@@ -1797,6 +1829,7 @@
       };
       existingGuesses.push(entry);
 
+      appendMpDebugLog("DEBUG: update START");
       console.log("[MP Guess] update start", { filterCol: filterCol, filterVal: filterVal, count: existingGuesses.length });
       var updRes = await client
         .from("rooms")
@@ -1811,22 +1844,33 @@
         var syncedList = (updRes.data && Object.prototype.hasOwnProperty.call(updRes.data, "guesses"))
           ? normalizeMpGuesses(updRes.data.guesses)
           : existingGuesses;
+        appendMpDebugLog("DEBUG: update SUCCESS count = " + syncedList.length);
         renderMultiplayerGuessFeed(syncedList);
       } else {
-        console.error("[MP Guess] update error:", updRes.error.message || updRes.error);
+        var updErrMsg = updRes.error.message || JSON.stringify(updRes.error);
+        appendMpDebugLog("DEBUG: update ERROR = " + updErrMsg, true);
+        console.error("[MP Guess] update error:", updErrMsg);
       }
     } catch (err) {
-      console.error("[MP Guess] sync exception:", err && err.message ? err.message : err);
+      var exMsg = err && err.message ? err.message : String(err);
+      appendMpDebugLog("DEBUG: update ERROR = " + exMsg, true);
+      console.error("[MP Guess] sync exception:", exMsg);
     }
   }
 
   function submitGuess() {
-    if (gameOver || !guessCells.isFull()) return;
+    appendMpDebugLog("DEBUG: submitGuess ENTERED");
+    if (gameOver || !guessCells.isFull()) {
+      appendMpDebugLog("DEBUG: submitGuess BLOCKED - gameOver=" + gameOver + " full=" + guessCells.isFull(), true);
+      return;
+    }
     var text = guessCells.text();
     guessCount++;
     $("count").textContent = guessCount;
 
     var colors = compare(text, secret);
+    appendMpDebugLog("DEBUG: activeRoomCode = " + (activeRoomCode || "(empty)"));
+    appendMpDebugLog("DEBUG: mpCurrentScreen = " + (mpCurrentScreen || "(empty)"));
     if (activeRoomCode && mpCurrentScreen === "mp_guessing") {
       console.log("[MP Guess] submit", { attempt: guessCount, guess: text });
       console.log("[MP Guess] result", colors);
@@ -1846,6 +1890,7 @@
     guessCells.focus();
 
     if (activeRoomCode && mpCurrentScreen === "mp_guessing") {
+      appendMpDebugLog("DEBUG: syncing guess...");
       var playerLabel = getCurrentMpPlayerName({ setter_name: selectedSetter });
       syncMultiplayerGuessToRoom(playerLabel, guessCount, text, colors);
     }
