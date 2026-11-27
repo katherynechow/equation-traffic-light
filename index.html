@@ -663,7 +663,7 @@
 
       if (res.data) {
         if (res.data.id) activeRoomId = res.data.id;
-        console.log("[MP Poll] 收到 status：", res.data.status);
+        console.log("[iPad pollRoomStatusOnce] 收到 status：", res.data.status);
         renderSyncedRoomState(res.data);
       }
     } catch (e) {
@@ -694,43 +694,44 @@
     hostBtn.disabled = true;
 
     try {
-      var updateQuery = client
-        .from("rooms")
-        .update({ status: "playing" });
-      if (activeRoomId) {
-        updateQuery = updateQuery.eq("id", activeRoomId);
-      } else {
-        updateQuery = updateQuery.eq("room_code", activeRoomCode);
-      }
-      var res = await updateQuery
-        .select("id, room_code, mode, player_count, status")
-        .maybeSingle();
+      var filterCol = activeRoomId ? "id" : "room_code";
+      var filterVal = activeRoomId ? activeRoomId : activeRoomCode;
 
-      if (res.error) {
-        console.error("[MP Start] update 失敗：", res.error.message || res.error);
+      var updateRes = await client
+        .from("rooms")
+        .update({ status: "playing" })
+        .eq(filterCol, filterVal);
+
+      console.log("[iPhone hostStartMultiplayerRoom] update(status='playing') 是否成功：", !updateRes.error, updateRes.error ? updateRes.error.message : "");
+
+      if (updateRes.error) {
+        console.error("[MP Start] update 失敗：", updateRes.error.message || updateRes.error);
         hostBtn.disabled = false;
         return;
       }
 
-      var verifyQuery = client
+      var dbRes = await client
         .from("rooms")
-        .select("id, room_code, mode, player_count, status");
-      if (activeRoomId) {
-        verifyQuery = verifyQuery.eq("id", activeRoomId);
-      } else {
-        verifyQuery = verifyQuery.eq("room_code", activeRoomCode);
-      }
-      var verifyRes = await verifyQuery.maybeSingle();
-      var dbRow = (!verifyRes.error && verifyRes.data) ? verifyRes.data : res.data;
+        .select("id, room_code, mode, player_count, status")
+        .eq(filterCol, filterVal)
+        .maybeSingle();
 
-      if (!dbRow || String(dbRow.status || "").toLowerCase() !== "playing") {
-        console.error("[MP Start] update 成功但 database status 未成為 playing，實際為：", dbRow ? dbRow.status : null);
+      if (dbRes.error) {
+        console.error("[MP Start] 讀取更新後 database row 失敗：", dbRes.error.message || dbRes.error);
+        hostBtn.disabled = false;
+        return;
+      }
+
+      var dbRow = dbRes.data;
+      var dbStatus = dbRow ? String(dbRow.status || "") : "";
+      console.log("[iPhone hostStartMultiplayerRoom] update 後重新 select database 實際 status：", dbStatus || null);
+
+      if (!dbRow || dbStatus.toLowerCase() !== "playing") {
         hostBtn.disabled = false;
         return;
       }
 
       if (dbRow.id) activeRoomId = dbRow.id;
-      console.log("[MP Start] update 成功，database status：", dbRow.status);
       renderSyncedRoomState(dbRow);
     } catch (e) {
       console.error("[MP Start] update 例外：", e && e.message ? e.message : e);
@@ -1399,4 +1400,4 @@
 </script>
 </body>
 </html>
-```[cite: 4]
+```[cite: 4, 6]
