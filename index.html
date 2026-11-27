@@ -686,9 +686,19 @@
   }
 
   async function hostStartMultiplayerRoom() {
-    if (!activeRoomCode || !isRoomHost) return;
+    console.log("[MP Start] activeRoomId =", activeRoomId || null);
+    console.log("[MP Start] activeRoomCode =", activeRoomCode || null);
+
+    if (!isRoomHost || (!activeRoomId && !activeRoomCode)) {
+      console.error("[MP Start] 缺少房間識別資料或非房主，無法更新：isRoomHost =", isRoomHost, "activeRoomId =", activeRoomId || null, "activeRoomCode =", activeRoomCode || null);
+      return;
+    }
+
     var client = supabaseClient || initSupabaseClient();
-    if (!client || typeof client.from !== "function") return;
+    if (!client || typeof client.from !== "function") {
+      console.error("[MP Start] Supabase client 未能初始化");
+      return;
+    }
 
     var hostBtn = $("mpHostStartBtn");
     hostBtn.disabled = true;
@@ -697,15 +707,18 @@
       var filterCol = activeRoomId ? "id" : "room_code";
       var filterVal = activeRoomId ? activeRoomId : activeRoomCode;
 
+      console.log("[MP Start] update started");
       var updateRes = await client
         .from("rooms")
         .update({ status: "playing" })
-        .eq(filterCol, filterVal);
+        .eq(filterCol, filterVal)
+        .select("id, room_code, mode, player_count, status")
+        .maybeSingle();
 
-      console.log("[iPhone hostStartMultiplayerRoom] update(status='playing') 是否成功：", !updateRes.error, updateRes.error ? updateRes.error.message : "");
+      console.log("[MP Start] update error =", updateRes.error ? (updateRes.error.message || updateRes.error) : null);
+      console.log("[MP Start] update result =", updateRes.data || null);
 
       if (updateRes.error) {
-        console.error("[MP Start] update 失敗：", updateRes.error.message || updateRes.error);
         hostBtn.disabled = false;
         return;
       }
@@ -717,14 +730,14 @@
         .maybeSingle();
 
       if (dbRes.error) {
-        console.error("[MP Start] 讀取更新後 database row 失敗：", dbRes.error.message || dbRes.error);
+        console.error("[MP Start] 讀取 database row 錯誤：", dbRes.error.message || dbRes.error);
         hostBtn.disabled = false;
         return;
       }
 
-      var dbRow = dbRes.data;
+      var dbRow = dbRes.data || updateRes.data;
       var dbStatus = dbRow ? String(dbRow.status || "") : "";
-      console.log("[iPhone hostStartMultiplayerRoom] update 後重新 select database 實際 status：", dbStatus || null);
+      console.log("[MP Start] database status =", dbStatus || null);
 
       if (!dbRow || dbStatus.toLowerCase() !== "playing") {
         hostBtn.disabled = false;
@@ -732,9 +745,10 @@
       }
 
       if (dbRow.id) activeRoomId = dbRow.id;
+      if (dbRow.room_code) activeRoomCode = dbRow.room_code;
       renderSyncedRoomState(dbRow);
     } catch (e) {
-      console.error("[MP Start] update 例外：", e && e.message ? e.message : e);
+      console.error("[MP Start] 例外錯誤：", e && e.message ? e.message : e);
       hostBtn.disabled = false;
     }
   }
@@ -1095,7 +1109,10 @@
   $("joinRoomBtn").onclick = function () { toggleJoinRoomBox(true); };
   $("cancelJoinRoomBtn").onclick = function () { toggleJoinRoomBox(false); };
   $("confirmJoinRoomBtn").onclick = function () { joinRoomByCode(); };
-  $("mpHostStartBtn").onclick = function () { hostStartMultiplayerRoom(); };
+  $("mpHostStartBtn").onclick = function () {
+    console.log("[MP Start] button clicked");
+    hostStartMultiplayerRoom();
+  };
   $("mpLeaveRoomBtn").onclick = function () { leaveMultiplayerRoomSync(); };
   $("testSupabaseBtn").onclick = function () { runSupabaseRoomsTableTest(); };
 
