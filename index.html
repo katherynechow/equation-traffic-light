@@ -736,13 +736,27 @@
     return (roomData && roomData.setter_name) ? String(roomData.setter_name) : (selectedSetter || "玩家 A");
   }
 
+  function normalizeMpGuesses(rawGuesses) {
+    if (Array.isArray(rawGuesses)) return rawGuesses;
+    if (typeof rawGuesses === "string" && rawGuesses.trim()) {
+      try {
+        var parsed = JSON.parse(rawGuesses);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
+    }
+    return [];
+  }
+
   function renderMultiplayerGuessFeed(guessesList) {
     var feedBox = $("mpGuessFeed");
     var listEl = $("mpGuessFeedList");
     if (!feedBox || !listEl) return;
 
-    var list = Array.isArray(guessesList) ? guessesList : [];
+    var list = normalizeMpGuesses(guessesList);
     mpSyncedGuesses = list;
+    console.log("[MP Guess] render feed", list.length);
 
     if (list.length === 0) {
       feedBox.classList.add("hidden");
@@ -887,8 +901,12 @@
       }
     }
 
-    if (roomData && Array.isArray(roomData.guesses)) {
-      renderMultiplayerGuessFeed(roomData.guesses);
+    if (roomData && Object.prototype.hasOwnProperty.call(roomData, "guesses")) {
+      var parsedGuesses = normalizeMpGuesses(roomData.guesses);
+      if (parsedGuesses.length > 0) {
+        panel.classList.remove("hidden");
+      }
+      renderMultiplayerGuessFeed(parsedGuesses);
     }
   }
 
@@ -915,7 +933,13 @@
 
       if (res.data) {
         if (res.data.id) activeRoomId = res.data.id;
-        console.log("[iPad pollRoomStatusOnce] 收到 status：", res.data.status);
+        var polledGuesses = normalizeMpGuesses(res.data.guesses);
+        if (isRoomHost) {
+          console.log("[MP Guess] host poll", { roomId: activeRoomId, roomCode: activeRoomCode, status: res.data.status });
+          console.log("[MP Guess] host received guesses", polledGuesses.length);
+        } else {
+          console.log("[iPad pollRoomStatusOnce] 收到 status：", res.data.status);
+        }
         renderSyncedRoomState(res.data);
       }
     } catch (e) {
@@ -1760,9 +1784,9 @@
         .eq(filterCol, filterVal)
         .maybeSingle();
 
-      var existingGuesses = (latestRes && !latestRes.error && latestRes.data && Array.isArray(latestRes.data.guesses))
-        ? latestRes.data.guesses.slice()
-        : mpSyncedGuesses.slice();
+      var existingGuesses = (latestRes && !latestRes.error && latestRes.data)
+        ? normalizeMpGuesses(latestRes.data.guesses).slice()
+        : normalizeMpGuesses(mpSyncedGuesses).slice();
 
       var entry = {
         player: playerName,
@@ -1773,6 +1797,7 @@
       };
       existingGuesses.push(entry);
 
+      console.log("[MP Guess] update start", { filterCol: filterCol, filterVal: filterVal, count: existingGuesses.length });
       var updRes = await client
         .from("rooms")
         .update({ guesses: existingGuesses })
@@ -1781,14 +1806,14 @@
         .maybeSingle();
 
       if (!updRes.error) {
+        console.log("[MP Guess] update success", updRes.data || existingGuesses);
         console.log("[MP Guess] synced", entry);
-        if (updRes.data && Array.isArray(updRes.data.guesses)) {
-          renderMultiplayerGuessFeed(updRes.data.guesses);
-        } else {
-          renderMultiplayerGuessFeed(existingGuesses);
-        }
+        var syncedList = (updRes.data && Object.prototype.hasOwnProperty.call(updRes.data, "guesses"))
+          ? normalizeMpGuesses(updRes.data.guesses)
+          : existingGuesses;
+        renderMultiplayerGuessFeed(syncedList);
       } else {
-        console.error("[MP Guess] sync error:", updRes.error.message || updRes.error);
+        console.error("[MP Guess] update error:", updRes.error.message || updRes.error);
       }
     } catch (err) {
       console.error("[MP Guess] sync exception:", err && err.message ? err.message : err);
