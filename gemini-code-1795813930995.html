@@ -1,0 +1,1199 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>魔鬼的計謀 — 方程式交通燈</title>
+<style>
+  :root {
+    --bg: #e8ecef; --ink: #1c2530; --card: #ffffff; --housing: #232b34;
+    --green: #2fb457; --yellow: #f2b705; --red: #e0453a; --line: #c9d1d8;
+  }
+  * { box-sizing: border-box; }
+  html, body { max-width: 100%; overflow-x: hidden; }
+  body { margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--ink);
+         font-family: "Microsoft JhengHei", "PingFang HK", "Noto Sans TC", "Trebuchet MS", sans-serif; }
+  main { max-width: 560px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+  .lamps { display: flex; gap: 8px; background: var(--housing); padding: 10px 14px; border-radius: 30px; flex-shrink: 0; }
+  .lamp { width: 18px; height: 18px; border-radius: 50%; }
+  .lamp.g { background: var(--green); } .lamp.y { background: var(--yellow); } .lamp.r { background: var(--red); }
+  h1 { font-size: 1.5rem; margin: 0; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 16px; }
+  .panel h2 { font-size: 1.05rem; margin: 0 0 8px; }
+  p { margin: 0 0 12px; line-height: 1.6; }
+
+  /* 遊戲模式選擇卡片 */
+  .mode-cards { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
+  .mode-card {
+    display: flex; flex-direction: column; align-items: flex-start; text-align: left;
+    width: 100%; padding: 16px; border-radius: 10px;
+    background: #fff; color: var(--ink); border: 2px solid var(--line);
+    cursor: pointer; transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+    -webkit-appearance: none; appearance: none;
+  }
+  .mode-card:hover { border-color: #9bb3ca; }
+  .mode-card.selected {
+    border-color: var(--green); background: #eefaf2;
+    box-shadow: 0 0 0 3px rgba(47, 180, 87, 0.22);
+  }
+  .mode-title { font-size: 1.15rem; font-weight: bold; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; width: 100%; }
+  .mode-badge-check { font-size: 0.9rem; color: var(--green); font-weight: bold; display: none; }
+  .mode-card.selected .mode-badge-check { display: inline; }
+  .mode-desc { font-size: 0.92rem; color: #475569; line-height: 1.5; margin: 0; }
+
+  /* 選擇玩家人數卡片（2–8 位） */
+  .count-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  .count-card {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 100%; padding: 14px 16px; border-radius: 10px;
+    background: #fff; color: var(--ink); border: 2px solid var(--line);
+    font-size: 1.05rem; font-weight: bold; cursor: pointer;
+    transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+    -webkit-appearance: none; appearance: none;
+  }
+  .count-card:hover { border-color: #9bb3ca; }
+  .count-card.selected {
+    border-color: var(--green); background: #eefaf2;
+    box-shadow: 0 0 0 3px rgba(47, 180, 87, 0.22);
+  }
+  .count-card .mode-badge-check { font-size: 0.95rem; }
+  .count-card.selected .mode-badge-check { display: inline; }
+
+  /* 設定玩家名稱輸入框 */
+  .name-inputs { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
+  .name-field { display: flex; flex-direction: column; gap: 6px; }
+  .name-field label { font-size: 0.98rem; font-weight: bold; color: var(--ink); }
+  .name-field input {
+    width: 100%; padding: 11px 14px; border-radius: 8px;
+    border: 2px solid var(--line); background: #fff; color: var(--ink);
+    font-size: 1rem; font-family: inherit;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .name-field input:focus {
+    outline: none; border-color: var(--green);
+    box-shadow: 0 0 0 3px rgba(47, 180, 87, 0.22);
+  }
+
+  /* 選擇出題玩家卡片（兩欄排列） */
+  .setter-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  .setter-card {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    width: 100%; padding: 14px 16px; border-radius: 10px;
+    background: #fff; color: var(--ink); border: 2px solid var(--line);
+    font-size: 1.05rem; font-weight: bold; cursor: pointer;
+    transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+    -webkit-appearance: none; appearance: none;
+  }
+  .setter-card:hover { border-color: #9bb3ca; }
+  .setter-card.selected {
+    border-color: var(--green); background: #eefaf2;
+    box-shadow: 0 0 0 3px rgba(47, 180, 87, 0.22);
+  }
+  .setter-card .mode-badge-check { font-size: 0.95rem; flex-shrink: 0; }
+  .setter-card.selected .mode-badge-check { display: inline; }
+
+  .game-meta-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .active-mode-tag {
+    display: inline-block; padding: 4px 10px; border-radius: 999px;
+    background: #eef2f6; color: var(--ink); font-size: 0.88rem; font-weight: bold;
+  }
+
+  /* 建立多人房間提示框 */
+  .room-status-box {
+    margin-top: 12px; padding: 14px; border-radius: 8px;
+    background: #eefaf2; border: 2px solid var(--green); color: var(--ink);
+  }
+  .room-status-box.error {
+    background: #fdecec; border-color: var(--red); color: var(--red);
+  }
+  .room-code-text {
+    font-family: "Courier New", monospace; font-size: 1.4rem; font-weight: bold;
+    letter-spacing: 2px; margin-top: 6px;
+  }
+
+  /* 加入房間輸入框與資訊顯示 */
+  .join-room-box {
+    margin-top: 14px; padding: 14px; border-radius: 8px;
+    background: #f8fafc; border: 2px solid var(--line);
+  }
+  .join-room-box label { display: block; font-weight: bold; margin-bottom: 6px; }
+  .join-room-input {
+    width: 100%; padding: 11px 14px; border-radius: 8px;
+    border: 2px solid var(--line); background: #fff; color: var(--ink);
+    font-size: 1.1rem; font-weight: bold; font-family: "Courier New", monospace;
+    letter-spacing: 2px; text-transform: uppercase;
+  }
+  .join-room-input:focus {
+    outline: none; border-color: var(--green);
+    box-shadow: 0 0 0 3px rgba(47, 180, 87, 0.22);
+  }
+  .join-result-box {
+    margin-top: 12px; padding: 12px 14px; border-radius: 8px;
+    background: #eefaf2; border: 2px solid var(--green); color: var(--ink);
+    line-height: 1.6;
+  }
+  .join-result-box.error {
+    background: #fdecec; border-color: var(--red); color: var(--red); font-weight: bold;
+  }
+
+  /* Supabase 測試小按鈕與狀態 */
+  .sb-test-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  button.sm { font-size: 0.88rem; padding: 6px 12px; border-radius: 7px; }
+  .sb-test-status { font-size: 0.9rem; font-weight: bold; margin-top: 6px; min-height: 1.2em; }
+  .sb-test-status.ok { color: var(--green); }
+  .sb-test-status.err { color: var(--red); }
+
+  .boxes { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; }
+  .slot { width: 100%; aspect-ratio: 1; min-width: 0; display: flex; align-items: center; justify-content: center;
+        font-size: 1.4rem; font-weight: bold; font-family: "Courier New", monospace;
+        border: 2px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); user-select: none; }
+  .slot.next { border-color: #7aa7d9; box-shadow: 0 0 0 3px rgba(122,167,217,0.4); }
+
+  #keyPanel {
+    display: block;
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    min-width: 0;
+    padding: 12px;
+    overflow: visible;
+  }
+  .kb {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+  .kb button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-width: 0;
+    height: 54px;
+    padding: 0;
+    margin: 0;
+    font-size: 1.3rem;
+    font-weight: bold;
+    background: #fff;
+    color: var(--ink);
+    border: 2px solid var(--line);
+    border-radius: 8px;
+    -webkit-appearance: none;
+    appearance: none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+  .kb button:active { background: #dfe6ec; }
+  .kb button.wide { grid-column: span 2; }
+  .kb button.fn { background: var(--housing); color: #fff; border-color: var(--housing); font-size: 1.05rem; }
+  .kb button.fn:active { background: #3a4551; }
+
+  .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  button { font-size: 1rem; padding: 10px 16px; border: 0; border-radius: 8px; cursor: pointer;
+           background: var(--housing); color: #fff; font-family: inherit; }
+  button.alt { background: #fff; color: var(--ink); border: 2px solid var(--line); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button:focus-visible { outline: 3px solid #7aa7d9; outline-offset: 2px; }
+  .message { min-height: 1.4em; margin-top: 10px; font-weight: bold; }
+  .message.error { color: var(--red); }
+  .hidden { display: none !important; }
+  #timer { font-family: "Courier New", monospace; font-size: 1.6rem; font-weight: bold; }
+  .row { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; margin-bottom: 6px; }
+  .cell { aspect-ratio: 1; min-width: 0; display: flex; align-items: center; justify-content: center;
+          border-radius: 8px; color: #fff; font-size: 1.4rem; font-weight: bold; font-family: "Courier New", monospace; }
+  .cell.green { background: var(--green); } .cell.yellow { background: var(--yellow); color: #1c2530; }
+  .cell.red { background: var(--red); }
+  .win { background: #e4f6ea; border-color: var(--green); font-size: 1.1rem; font-weight: bold; }
+  .key { display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.95rem; margin-top: 12px; }
+  @media (max-width: 420px) {
+    .slot, .cell { font-size: 1.1rem; }
+    .kb { gap: 5px; }
+    .kb button { height: 50px; font-size: 1.2rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="lamps" aria-hidden="true"><div class="lamp r"></div><div class="lamp y"></div><div class="lamp g"></div></div>
+    <h1>魔鬼的計謀 — 方程式交通燈</h1>
+  </header>
+
+  <!-- 第零步 選擇遊戲模式 -->
+  <section class="panel" id="modePanel">
+    <h2>選擇遊戲模式</h2>
+    <p>請先選擇今局嘅出題方式：</p>
+    <div class="mode-cards" role="group" aria-label="遊戲模式選項">
+      <button type="button" class="mode-card" id="modePlayerBtn" data-mode="player" aria-pressed="false">
+        <span class="mode-title">
+          <span>👤 玩家出題</span>
+          <span class="mode-badge-check">✓ 已選擇</span>
+        </span>
+        <p class="mode-desc">玩家建立一條 9 字符有效方程式，其他玩家負責猜出答案。</p>
+      </button>
+      <button type="button" class="mode-card" id="modeComputerBtn" data-mode="computer" aria-pressed="false">
+        <span class="mode-title">
+          <span>🤖 電腦出題</span>
+          <span class="mode-badge-check">✓ 已選擇</span>
+        </span>
+        <p class="mode-desc">電腦隨機建立一條有效方程式，所有玩家一起猜電腦的答案。</p>
+      </button>
+    </div>
+    <div class="buttons">
+      <button id="modeStartBtn" disabled>開始遊戲</button>
+      <button type="button" id="createRoomBtn" class="alt">建立多人房間</button>
+      <button type="button" id="joinRoomBtn" class="alt">加入房間</button>
+    </div>
+
+    <div id="joinRoomBox" class="join-room-box hidden">
+      <label for="joinRoomCodeInput">輸入 Room Code</label>
+      <input type="text" id="joinRoomCodeInput" class="join-room-input" maxlength="10" placeholder="例如 WJ6TVA">
+      <div class="buttons">
+        <button type="button" id="confirmJoinRoomBtn">確認加入</button>
+        <button type="button" id="cancelJoinRoomBtn" class="alt">取消</button>
+      </div>
+      <div id="joinRoomResult" class="join-result-box hidden" aria-live="polite"></div>
+    </div>
+
+    <div class="sb-test-row">
+      <button type="button" id="testSupabaseBtn" class="alt sm">🔌 測試 Supabase</button>
+    </div>
+    <div id="supabaseTestStatus" class="sb-test-status" aria-live="polite"></div>
+    <div id="roomStatusBox" class="room-status-box hidden" aria-live="polite"></div>
+    <div class="message" id="modeMsg"></div>
+  </section>
+
+  <!-- 第 0.5 步 選擇玩家人數（只限「👤 玩家出題」模式，支援 2–8 位） -->
+  <section class="panel hidden" id="playerCountPanel">
+    <h2>選擇玩家人數</h2>
+    <p>今局有幾多位玩家？</p>
+    <div class="count-cards" role="group" aria-label="玩家人數選項">
+      <button type="button" class="count-card selected" data-count="2" aria-pressed="true">
+        <span>👥 2 位玩家</span>
+        <span class="mode-badge-check">✓</span>
+      </button>
+      <button type="button" class="count-card" data-count="3" aria-pressed="false">
+        <span>👥 3 位玩家</span>
+        <span class="mode-badge-check">✓</span>
+      </button>
+      <button type="button" class="count-card" data-count="4" aria-pressed="false">
+        <span>👥 4 位玩家</span>
+        <span class="mode-badge-check">✓</span>
+      </button>
+      <button type="button" class="count-card" data-count="5" aria-pressed="false">
+        <span>👥 5 位玩家</span>
+        <span class="mode-badge-check">✓</span>
+      </button>
+      <button type="button" class="count-card" data-count="6" aria-pressed="false">
+        <span>👥 6 位玩家</span>
+        <span class="mode-badge-check">✓</span>
+      </button>
+      <button type="button" class="count-card" data-count="7" aria-pressed="false">
+        <span>👥 7 位玩家</span>
+        <span class="mode-badge-check">✓</span>
+      </button>
+      <button type="button" class="count-card" data-count="8" aria-pressed="false">
+        <span>👥 8 位玩家</span>
+        <span class="mode-badge-check">✓</span>
+      </button>
+    </div>
+    <div class="buttons">
+      <button id="playerCountNextBtn">下一步</button>
+      <button id="playerCountBackModeBtn" class="alt">返回模式選擇</button>
+    </div>
+  </section>
+
+  <!-- 第 0.6 步 設定玩家名稱（只限「👤 玩家出題」模式） -->
+  <section class="panel hidden" id="playerNamesPanel">
+    <h2>設定玩家名稱</h2>
+    <p>請輸入每位玩家嘅名稱（最多 12 個字；如留空將使用預設名稱）：</p>
+    <div class="name-inputs" id="playerNameInputs"></div>
+    <div class="buttons">
+      <button id="playerNamesNextBtn">下一步</button>
+      <button id="playerNamesBackCountBtn" class="alt">返回選擇玩家人數</button>
+    </div>
+    <div class="message" id="playerNamesMsg"></div>
+  </section>
+
+  <!-- 第 0.8 步 選擇出題玩家（只限「👤 玩家出題」模式） -->
+  <section class="panel hidden" id="setterPanel">
+    <h2>選擇出題玩家</h2>
+    <p>今局邊位玩家負責出題？請選擇負責設定答案嘅玩家：</p>
+    <div class="setter-cards" role="group" aria-label="出題玩家選項">
+      <button type="button" class="setter-card" data-setter="玩家 A" aria-pressed="false">
+        <span>👤 玩家 A</span>
+        <span class="mode-badge-check">✓</span>
+      </button>
+      <button type="button" class="setter-card" data-setter="玩家 B" aria-pressed="false">
+        <span>👤 玩家 B</span>
+        <span class="mode-badge-check">✓</span>
+      </button>
+      <button type="button" class="setter-card" data-setter="玩家 C" aria-pressed="false">
+        <span>👤 玩家 C</span>
+        <span class="mode-badge-check">✓</span>
+      </button>
+      <button type="button" class="setter-card" data-setter="玩家 D" aria-pressed="false">
+        <span>👤 玩家 D</span>
+        <span class="mode-badge-check">✓</span>
+      </button>
+      <button type="button" class="setter-card" data-setter="玩家 E" aria-pressed="false">
+        <span>👤 玩家 E</span>
+        <span class="mode-badge-check">✓</span>
+      </button>
+      <button type="button" class="setter-card" data-setter="玩家 F" aria-pressed="false">
+        <span>👤 玩家 F</span>
+        <span class="mode-badge-check">✓</span>
+      </button>
+      <button type="button" class="setter-card" data-setter="玩家 G" aria-pressed="false">
+        <span>👤 玩家 G</span>
+        <span class="mode-badge-check">✓</span>
+      </button>
+      <button type="button" class="setter-card" data-setter="玩家 H" aria-pressed="false">
+        <span>👤 玩家 H</span>
+        <span class="mode-badge-check">✓</span>
+      </button>
+    </div>
+    <div class="buttons">
+      <button id="setterConfirmBtn" disabled>開始設定答案</button>
+      <button id="setterBackNamesBtn" class="alt">返回設定玩家名稱</button>
+    </div>
+  </section>
+
+  <!-- 第一步 設定答案（玩家出題模式） -->
+  <section class="panel hidden" id="setupPanel">
+    <h2 id="setupTitle">設定答案</h2>
+    <p id="setupDesc">請出題玩家用下面嘅按鈕，喺 9 個格入面逐格填一個字（可用 0 至 9 及 + - * / ^ =），建立一條成立嘅 9 字符方程式，完成後按「完成出題」。</p>
+    <div class="boxes" id="secretBoxes"></div>
+    <div class="buttons">
+      <button id="startBtn" disabled>完成出題</button>
+      <button id="randomBtn" class="alt">幫我隨機設定答案</button>
+      <button id="backSetterBtn" class="alt">返回選擇出題玩家</button>
+    </div>
+    <div class="message" id="setupMsg"></div>
+  </section>
+
+  <!-- 第二步 估答案 -->
+  <section class="panel hidden" id="gamePanel">
+    <div class="game-meta-bar">
+      <div class="active-mode-tag" id="activeModeLabel">模式：👤 玩家出題</div>
+      <div class="active-mode-tag hidden" id="activeSetterLabel">出題玩家：玩家 A</div>
+    </div>
+    <h2>估答案</h2>
+    <p>時間 <span id="timer">00:00</span> &nbsp; 猜測次數 <strong id="count">0</strong></p>
+    <div class="boxes" id="guessBoxes"></div>
+    <div class="buttons">
+      <button id="guessBtn" disabled>提交</button>
+      <button id="newBtn" class="alt">新遊戲</button>
+    </div>
+    <div class="message" id="guessMsg"></div>
+    <div class="key">
+      <span>🟢 字啱，位置啱</span>
+      <span>🟡 字啱，位置錯</span>
+      <span>🔴 答案入面冇呢個字</span>
+    </div>
+  </section>
+
+  <section class="panel hidden" id="keyPanel"><div class="kb" id="keyboard"></div></section>
+
+  <section class="panel hidden" id="winPanel"></section>
+  <section id="board"></section>
+</main>
+
+<!-- ===================================================================== -->
+<!-- 1. 載入 Supabase JavaScript Client                                   -->
+<!-- ===================================================================== -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+  // =====================================================================
+  // 2. SUPABASE 設定區
+  // =====================================================================
+  var SUPABASE_CONFIG = {
+    SUPABASE_URL: "https://gthtlsupdkohqzbkxtoy.supabase.co",
+    SUPABASE_ANON_KEY: "sb_publishable_1aqwY2UZGOepOTYuILtGRw_67S-n7H4"
+  };
+
+  var SUPABASE_URL = SUPABASE_CONFIG.SUPABASE_URL;
+  var SUPABASE_PUBLISHABLE_KEY = SUPABASE_CONFIG.SUPABASE_ANON_KEY;
+
+  var supabaseClient = null;
+  function initSupabaseClient() {
+    if (
+      window.supabase &&
+      typeof window.supabase.createClient === "function" &&
+      SUPABASE_CONFIG.SUPABASE_URL &&
+      SUPABASE_CONFIG.SUPABASE_ANON_KEY
+    ) {
+      supabaseClient = window.supabase.createClient(
+        SUPABASE_CONFIG.SUPABASE_URL,
+        SUPABASE_CONFIG.SUPABASE_ANON_KEY
+      );
+    }
+    return supabaseClient;
+  }
+
+  function testSupabaseConnection() {
+    try {
+      if (!window.supabase || typeof window.supabase.createClient !== "function") {
+        console.error("[Supabase Connection Test] 失敗：未能載入 Supabase JavaScript client SDK。");
+        return null;
+      }
+      if (!SUPABASE_CONFIG.SUPABASE_URL || !SUPABASE_CONFIG.SUPABASE_ANON_KEY) {
+        console.error("[Supabase Connection Test] 失敗：SUPABASE_URL 或 SUPABASE_ANON_KEY 未填寫。");
+        return null;
+      }
+      var client = supabaseClient || initSupabaseClient();
+      if (!client) {
+        console.error("[Supabase Connection Test] 失敗：Supabase client 未能成功初始化。");
+        return null;
+      }
+      console.log("[Supabase Connection Test] 成功：Supabase client 已初始化，連線目標為 " + SUPABASE_CONFIG.SUPABASE_URL);
+      return client;
+    } catch (err) {
+      console.error("[Supabase Connection Test] 失敗：", err && err.message ? err.message : err);
+      return null;
+    }
+  }
+
+  // =====================================================================
+  // 3. 遊戲常數與狀態變數
+  // =====================================================================
+  var ALLOWED = "0123456789+-*/^=";
+  var ALL_SETTERS = ["玩家 A", "玩家 B", "玩家 C", "玩家 D", "玩家 E", "玩家 F", "玩家 G", "玩家 H"];
+  var secret = "";
+  var guessCount = 0;
+  var startTime = 0;
+  var timerId = null;
+  var gameOver = false;
+  var selectedMode = ""; // "player" 或 "computer"
+  var selectedPlayerCount = "2"; // "2" 至 "8"，預設 2 位
+  var playerNames = []; // 保存玩家自訂或預設名稱
+  var selectedSetter = ""; // 目前選中嘅出題玩家名稱
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  // =====================================================================
+  // 4. Supabase 連線 + rooms table 測試、建立多人房間與加入房間
+  // =====================================================================
+  function setSupabaseTestStatus(text, isError) {
+    var el = $("supabaseTestStatus");
+    el.textContent = text;
+    el.className = "sb-test-status " + (isError ? "err" : "ok");
+  }
+
+  async function runSupabaseRoomsTableTest() {
+    var btn = $("testSupabaseBtn");
+    var client = supabaseClient || initSupabaseClient();
+
+    if (!client || typeof client.from !== "function") {
+      setSupabaseTestStatus("❌ Supabase 連線失敗：Supabase client 未能初始化。", true);
+      return;
+    }
+
+    btn.disabled = true;
+    setSupabaseTestStatus("正在測試 public.rooms table...", false);
+
+    try {
+      var res = await client
+        .from("rooms")
+        .select("id")
+        .limit(1);
+
+      if (res.error) {
+        setSupabaseTestStatus("❌ Supabase 連線失敗：" + (res.error.message || "查詢 rooms 失敗"), true);
+      } else {
+        setSupabaseTestStatus("✅ Supabase 連線成功", false);
+      }
+    } catch (err) {
+      var msg = (err && err.message) ? err.message : "連線發生錯誤";
+      setSupabaseTestStatus("❌ Supabase 連線失敗：" + msg, true);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function generateRoomCode() {
+    var chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    var code = "";
+    for (var i = 0; i < 6; i++) {
+      code += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return code;
+  }
+
+  function showRoomStatus(messageText, roomCodeText, isError) {
+    var box = $("roomStatusBox");
+    box.classList.remove("hidden");
+    box.className = isError ? "room-status-box error" : "room-status-box";
+    if (isError) {
+      box.innerHTML = "<div>" + messageText + "</div>";
+    } else {
+      box.innerHTML =
+        "<div>" + messageText + "</div>" +
+        '<div class="room-code-text">Room Code：' + roomCodeText + "</div>";
+    }
+  }
+
+  function buildInitialPlayersList(countNum) {
+    var list = [];
+    for (var i = 0; i < countNum; i++) {
+      var customName = (playerNames[i] && playerNames[i].trim())
+        ? playerNames[i].trim().slice(0, 12)
+        : ALL_SETTERS[i];
+      list.push({
+        slot: i + 1,
+        name: customName
+      });
+    }
+    return list;
+  }
+
+  async function createMultiplayerRoom() {
+    var btn = $("createRoomBtn");
+    var client = supabaseClient || initSupabaseClient();
+
+    if (!SUPABASE_CONFIG.SUPABASE_URL || !SUPABASE_CONFIG.SUPABASE_ANON_KEY) {
+      showRoomStatus("Supabase 連線失敗：請先填寫 SUPABASE_URL 同 SUPABASE_ANON_KEY。", "", true);
+      return;
+    }
+
+    if (!client || typeof client.from !== "function") {
+      showRoomStatus("Supabase 連線失敗：未能初始化 Supabase client，請檢查網絡或 SDK 載入。", "", true);
+      return;
+    }
+
+    var modeToSave = selectedMode || "player";
+    var countNum = parseInt(selectedPlayerCount, 10) || 2;
+    if (countNum < 2) countNum = 2;
+    if (countNum > 8) countNum = 8;
+    var playersToSave = buildInitialPlayersList(countNum);
+    var setterToSave = modeToSave === "player"
+      ? (selectedSetter || playersToSave[0].name)
+      : null;
+    var roomCode = generateRoomCode();
+
+    btn.disabled = true;
+    try {
+      var res = await client
+        .from("rooms")
+        .insert([
+          {
+            room_code: roomCode,
+            mode: modeToSave,
+            player_count: countNum,
+            players: playersToSave,
+            setter_name: setterToSave,
+            status: "waiting"
+          }
+        ])
+        .select()
+        .single();
+
+      if (res.error) {
+        showRoomStatus("Supabase 連線失敗：" + (res.error.message || "未能建立房間紀錄"), "", true);
+      } else {
+        var createdCode = (res.data && res.data.room_code) ? res.data.room_code : roomCode;
+        showRoomStatus("房間建立成功", createdCode, false);
+      }
+    } catch (err) {
+      var errMsg = (err && err.message) ? err.message : "連線發生錯誤";
+      showRoomStatus("Supabase 連線失敗：" + errMsg, "", true);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function toggleJoinRoomBox(show) {
+    var box = $("joinRoomBox");
+    var resBox = $("joinRoomResult");
+    if (show) {
+      box.classList.remove("hidden");
+      resBox.classList.add("hidden");
+      resBox.textContent = "";
+      $("joinRoomCodeInput").focus();
+    } else {
+      box.classList.add("hidden");
+      resBox.classList.add("hidden");
+      resBox.textContent = "";
+      $("joinRoomCodeInput").value = "";
+    }
+  }
+
+  function showJoinRoomResult(htmlContent, isError) {
+    var resBox = $("joinRoomResult");
+    resBox.classList.remove("hidden");
+    resBox.className = isError ? "join-result-box error" : "join-result-box";
+    resBox.innerHTML = htmlContent;
+  }
+
+  function formatRoomModeLabel(modeVal) {
+    if (modeVal === "computer") return "🤖 電腦出題";
+    if (modeVal === "player") return "👤 玩家出題";
+    return modeVal || "未指定";
+  }
+
+  async function joinRoomByCode() {
+    var input = $("joinRoomCodeInput");
+    var btn = $("confirmJoinRoomBtn");
+    var code = (input.value || "").trim().toUpperCase();
+
+    if (!code) {
+      showJoinRoomResult("請輸入 Room Code。", true);
+      return;
+    }
+
+    var client = supabaseClient || initSupabaseClient();
+    if (!client || typeof client.from !== "function") {
+      showJoinRoomResult("Supabase 連線失敗：未能初始化 Supabase client。", true);
+      return;
+    }
+
+    btn.disabled = true;
+    try {
+      var res = await client
+        .from("rooms")
+        .select("room_code, mode, player_count, status")
+        .eq("room_code", code)
+        .maybeSingle();
+
+      if (res.error) {
+        showJoinRoomResult("查詢房間時發生錯誤：" + (res.error.message || "連線失敗"), true);
+        return;
+      }
+
+      if (!res.data) {
+        showJoinRoomResult("找不到此房間", true);
+        return;
+      }
+
+      var room = res.data;
+      showJoinRoomResult(
+        "<div><strong>成功加入房間</strong></div>" +
+        "<div>Room Code：" + (room.room_code || code) + "</div>" +
+        "<div>玩家人數：" + (room.player_count || "-") + " 位</div>" +
+        "<div>遊戲模式：" + formatRoomModeLabel(room.mode) + "</div>" +
+        "<div>目前狀態：" + (room.status || "-") + "</div>",
+        false
+      );
+    } catch (err) {
+      var errMsg = (err && err.message) ? err.message : "連線發生錯誤";
+      showJoinRoomResult("查詢房間時發生錯誤：" + errMsg, true);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // =====================================================================
+  // 5. 方程式處理、輸入格仔與交通燈核心邏輯
+  // =====================================================================
+
+  // 將全形字、x、÷ 等轉成程式認得嘅符號，唔支援嘅字會變成空白
+  function normalize(ch) {
+    var code = ch.charCodeAt(0);
+    if (code >= 0xFF01 && code <= 0xFF5E) ch = String.fromCharCode(code - 0xFEE0);
+    if (ch === "x" || ch === "X" || ch === "×") ch = "*";
+    if (ch === "÷") ch = "/";
+    if (ch === "−" || ch === "－") ch = "-";
+    return ALLOWED.indexOf(ch) >= 0 ? ch : "";
+  }
+
+  var active = null; // 而家鍵盤輸入緊邊一組格仔
+
+  // 建立 9 個獨立格仔（用普通方格，唔會彈出手機原生鍵盤）
+  function makeCells(box, onChange, onEnter) {
+    var slots = [];
+    var chars = [];
+    var self = { locked: false, enter: onEnter };
+    for (var i = 0; i < 9; i++) {
+      var slot = document.createElement("div");
+      slot.className = "slot";
+      slot.setAttribute("aria-label", "第 " + (i + 1) + " 格");
+      box.appendChild(slot);
+      slots.push(slot);
+    }
+    function draw() {
+      for (var i = 0; i < 9; i++) {
+        slots[i].textContent = chars[i] || "";
+        slots[i].className = "slot" + (i === chars.length && !self.locked ? " next" : "");
+      }
+    }
+    function render() { draw(); onChange(); }
+    self.add = function (ch) { if (self.locked || chars.length >= 9) return; chars.push(ch); render(); };
+    self.back = function () { if (self.locked || chars.length === 0) return; chars.pop(); render(); };
+    self.clear = function () { chars = []; render(); };
+    self.text = function () { return chars.join(""); };
+    self.isFull = function () { return chars.length === 9; };
+    self.focus = function () {};
+    self.disable = function (yes) { self.locked = yes; render(); refreshKeys(); };
+    draw();
+    return self;
+  }
+
+  // 選擇模式、選擇人數、設定名稱、選擇出題玩家或者贏咗之後收起鍵盤，其他時間都顯示
+  function refreshKeys() {
+    var shouldHide = !active || active.locked;
+    var keyPanel = $("keyPanel");
+    keyPanel.classList.toggle("hidden", shouldHide);
+    keyPanel.style.display = shouldHide ? "none" : "block";
+  }
+
+  function setActive(cells) {
+    active = cells;
+    refreshKeys();
+  }
+
+  // 檢查答案係咪成立嘅方程式。得返答案先需要檢查，估嘅時候唔使。
+  function checkEquation(text) {
+    if (text.length !== 9) return "請將 9 個格填滿。";
+    if (text.split("=").length !== 2) return "答案要有一個 = 號，而且只可以有一個。";
+    var sides = text.split("=");
+    if (sides[0] === "" || sides[1] === "") return "= 號兩邊都要有內容。";
+    if (/(^|[^0-9])0[0-9]/.test(text)) return "數字唔可以以 0 開頭，例如 05。";
+    try {
+      var left = new Function("return " + sides[0].replace(/\^/g, "**"))();
+      var right = new Function("return " + sides[1].replace(/\^/g, "**"))();
+      if (!isFinite(left) || !isFinite(right)) return "呢條方程式計唔到結果。";
+      var scale = Math.max(1, Math.abs(left), Math.abs(right));
+      if (Math.abs(left - right) > 0.000000001 * scale) {
+        return "呢條方程式唔成立，左邊係 " + left + "，右邊係 " + right + "。";
+      }
+    } catch (e) {
+      return "呢個唔係有效嘅方程式，請檢查符號。";
+    }
+    return "";
+  }
+
+  // 隨機做一條成立嘅 9 字方程式
+  function randomEquation() {
+    var ops = ["+", "-", "*", "^"];
+    for (var i = 0; i < 20000; i++) {
+      var op = ops[Math.floor(Math.random() * ops.length)];
+      var a, b;
+      if (op === "^") { a = Math.floor(Math.random() * 99) + 1; b = Math.floor(Math.random() * 5) + 1; }
+      else { a = Math.floor(Math.random() * 900) + 1; b = Math.floor(Math.random() * 90) + 1; }
+      var c = op === "^" ? Math.pow(a, b) : new Function("return " + a + op + b)();
+      if (!Number.isInteger(c) || c < 0 || c > 999999999) continue;
+      var text = a + op + b + "=" + c;
+      if (text.length === 9) return text;
+    }
+    return "100-50=50";
+  }
+
+  // 交通燈比較邏輯（同之前一樣）
+  function compare(guess, answer) {
+    var result = [];
+    var left = {};
+    var i;
+    for (i = 0; i < 9; i++) {
+      if (guess[i] === answer[i]) {
+        result[i] = "green";
+      } else {
+        result[i] = "red";
+        left[answer[i]] = (left[answer[i]] || 0) + 1;
+      }
+    }
+    for (i = 0; i < 9; i++) {
+      if (result[i] !== "green" && left[guess[i]] > 0) {
+        result[i] = "yellow";
+        left[guess[i]]--;
+      }
+    }
+    return result;
+  }
+
+  function formatTime(seconds) {
+    var m = Math.floor(seconds / 60);
+    var s = seconds % 60;
+    return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+  }
+
+  function startTimer() {
+    startTime = Date.now();
+    $("timer").textContent = "00:00";
+    timerId = setInterval(function () {
+      $("timer").textContent = formatTime(Math.floor((Date.now() - startTime) / 1000));
+    }, 250);
+  }
+
+  // =====================================================================
+  // 6. 虛擬鍵盤與實體鍵盤初始化
+  // =====================================================================
+  var secretCells = makeCells($("secretBoxes"),
+    function () { $("startBtn").disabled = !secretCells.isFull(); },
+    function () { $("startBtn").click(); });
+
+  var guessCells = makeCells($("guessBoxes"),
+    function () { $("guessBtn").disabled = gameOver || !guessCells.isFull(); },
+    function () { submitGuess(); });
+
+  // 手機鍵盤（答案同估答案共用）
+  var keyboard = $("keyboard");
+  "0123456789+-*/^=".split("").forEach(function (ch) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.textContent = ch;
+    b.onclick = function () { if (active) active.add(ch); };
+    keyboard.appendChild(b);
+  });
+  var backBtn = document.createElement("button");
+  backBtn.type = "button";
+  backBtn.className = "fn wide";
+  backBtn.textContent = "⌫";
+  backBtn.setAttribute("aria-label", "刪除上一格");
+  backBtn.onclick = function () { if (active) active.back(); };
+  keyboard.appendChild(backBtn);
+  var clearBtn = document.createElement("button");
+  clearBtn.type = "button";
+  clearBtn.className = "fn wide";
+  clearBtn.textContent = "清除";
+  clearBtn.onclick = function () { if (active) active.clear(); };
+  keyboard.appendChild(clearBtn);
+  // 撳鍵盤按鈕唔好搶走焦點，咁電腦 Enter 先唔會重複撳到按鈕
+  keyboard.onmousedown = function (e) { e.preventDefault(); };
+
+  // 用電腦玩嘅時候，實體鍵盤一樣用得
+  document.onkeydown = function (e) {
+    if (!active || active.locked || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Backspace") { e.preventDefault(); active.back(); }
+    else if (e.key === "Enter") { if (e.target.tagName !== "BUTTON") active.enter(); }
+    else if (e.key.length === 1) { var n = normalize(e.key); if (n) active.add(n); }
+  };
+
+  // =====================================================================
+  // 7. 畫面切換、模式選擇、玩家人數、玩家名稱與出題流程
+  // =====================================================================
+  function hideAllPanels() {
+    $("modePanel").classList.add("hidden");
+    $("playerCountPanel").classList.add("hidden");
+    $("playerNamesPanel").classList.add("hidden");
+    $("setterPanel").classList.add("hidden");
+    $("setupPanel").classList.add("hidden");
+    $("gamePanel").classList.add("hidden");
+    $("winPanel").classList.add("hidden");
+  }
+
+  // 模式選擇邏輯
+  function selectMode(mode) {
+    selectedMode = mode;
+    var isPlayer = mode === "player";
+    var isComputer = mode === "computer";
+    $("modePlayerBtn").classList.toggle("selected", isPlayer);
+    $("modePlayerBtn").setAttribute("aria-pressed", isPlayer ? "true" : "false");
+    $("modeComputerBtn").classList.toggle("selected", isComputer);
+    $("modeComputerBtn").setAttribute("aria-pressed", isComputer ? "true" : "false");
+    $("modeStartBtn").disabled = !selectedMode;
+    $("modeMsg").textContent = "";
+  }
+
+  $("modePlayerBtn").onclick = function () { selectMode("player"); };
+  $("modeComputerBtn").onclick = function () { selectMode("computer"); };
+  $("createRoomBtn").onclick = function () { createMultiplayerRoom(); };
+  $("joinRoomBtn").onclick = function () { toggleJoinRoomBox(true); };
+  $("cancelJoinRoomBtn").onclick = function () { toggleJoinRoomBox(false); };
+  $("confirmJoinRoomBtn").onclick = function () { joinRoomByCode(); };
+  $("testSupabaseBtn").onclick = function () { runSupabaseRoomsTableTest(); };
+
+  // 選擇玩家人數邏輯（2–8 位）
+  var countCards = document.querySelectorAll(".count-card");
+  function selectPlayerCount(count) {
+    selectedPlayerCount = String(count);
+    for (var i = 0; i < countCards.length; i++) {
+      var isMatch = countCards[i].getAttribute("data-count") === selectedPlayerCount;
+      countCards[i].classList.toggle("selected", isMatch);
+      countCards[i].setAttribute("aria-pressed", isMatch ? "true" : "false");
+    }
+  }
+
+  for (var c = 0; c < countCards.length; c++) {
+    (function (card) {
+      card.onclick = function () {
+        selectPlayerCount(card.getAttribute("data-count"));
+      };
+    })(countCards[c]);
+  }
+
+  function showPlayerCountSelection() {
+    hideAllPanels();
+    selectPlayerCount(selectedPlayerCount);
+    $("playerCountPanel").classList.remove("hidden");
+    setActive(null);
+  }
+
+  // 設定玩家名稱邏輯（保留已輸入名稱；空白則使用預設名稱 玩家 A–H）
+  function renderPlayerNameInputs() {
+    var limit = parseInt(selectedPlayerCount, 10) || 2;
+    var container = $("playerNameInputs");
+    container.innerHTML = "";
+    for (var i = 0; i < limit; i++) {
+      (function (idx) {
+        var field = document.createElement("div");
+        field.className = "name-field";
+
+        var label = document.createElement("label");
+        var inputId = "playerNameInput_" + idx;
+        label.setAttribute("for", inputId);
+        label.textContent = "👤 玩家 " + (idx + 1) + "（預設：" + ALL_SETTERS[idx] + "）";
+
+        var input = document.createElement("input");
+        input.type = "text";
+        input.id = inputId;
+        input.maxLength = 12;
+        input.placeholder = ALL_SETTERS[idx];
+        input.value = playerNames[idx] || "";
+        input.oninput = function () {
+          if (input.value.length > 12) {
+            input.value = input.value.slice(0, 12);
+          }
+          playerNames[idx] = input.value;
+          $("playerNamesMsg").textContent = "";
+        };
+
+        field.appendChild(label);
+        field.appendChild(input);
+        container.appendChild(field);
+      })(i);
+    }
+  }
+
+  function showPlayerNameInputs() {
+    hideAllPanels();
+    $("playerNamesMsg").textContent = "";
+    renderPlayerNameInputs();
+    $("playerNamesPanel").classList.remove("hidden");
+    setActive(null);
+  }
+
+  function savePlayerNamesFromInputs() {
+    var limit = parseInt(selectedPlayerCount, 10) || 2;
+    var inputs = $("playerNameInputs").querySelectorAll("input");
+
+    for (var i = 0; i < limit; i++) {
+      var raw = inputs[i] ? inputs[i].value.trim().slice(0, 12) : "";
+      playerNames[i] = raw !== "" ? raw : ALL_SETTERS[i];
+    }
+
+    $("playerNamesMsg").textContent = "";
+    return true;
+  }
+
+  // 選擇出題玩家邏輯（根據人數及設定名稱動態顯示）
+  var setterCards = document.querySelectorAll(".setter-card");
+  function selectSetter(setterName) {
+    selectedSetter = setterName;
+    for (var i = 0; i < setterCards.length; i++) {
+      var isMatch = !setterCards[i].classList.contains("hidden") &&
+                    setterCards[i].getAttribute("data-setter") === setterName;
+      setterCards[i].classList.toggle("selected", isMatch);
+      setterCards[i].setAttribute("aria-pressed", isMatch ? "true" : "false");
+    }
+    $("setterConfirmBtn").disabled = !selectedSetter;
+  }
+
+  function updateSetterOptionsByCount() {
+    var limit = parseInt(selectedPlayerCount, 10) || 2;
+    var activeNames = [];
+    for (var i = 0; i < setterCards.length; i++) {
+      var visible = i < limit;
+      setterCards[i].classList.toggle("hidden", !visible);
+      if (visible) {
+        var displayName = (playerNames[i] && playerNames[i].trim())
+          ? playerNames[i].trim().slice(0, 12)
+          : ALL_SETTERS[i];
+        setterCards[i].setAttribute("data-setter", displayName);
+        setterCards[i].querySelector("span").textContent = "👤 " + displayName;
+        activeNames.push(displayName);
+      }
+    }
+    if (selectedSetter && activeNames.indexOf(selectedSetter) === -1) {
+      selectSetter("");
+    } else {
+      selectSetter(selectedSetter);
+    }
+  }
+
+  for (var j = 0; j < setterCards.length; j++) {
+    (function (card) {
+      card.onclick = function () {
+        selectSetter(card.getAttribute("data-setter"));
+      };
+    })(setterCards[j]);
+  }
+
+  function showSetterSelection() {
+    hideAllPanels();
+    updateSetterOptionsByCount();
+    $("setterPanel").classList.remove("hidden");
+    setActive(null);
+  }
+
+  function showSetupForPlayer() {
+    var setterLabel = selectedSetter || ALL_SETTERS[0];
+    hideAllPanels();
+    $("setupTitle").textContent = "設定答案 — " + setterLabel;
+    $("setupDesc").textContent = "請 " + setterLabel + " 用下面嘅按鈕，喺 9 個格入面逐格填一個字（可用 0 至 9 及 + - * / ^ =），建立一條成立嘅 9 字符方程式，完成後按「完成出題」。";
+    $("setupPanel").classList.remove("hidden");
+    setActive(secretCells);
+    secretCells.clear();
+    secretCells.disable(false);
+    $("startBtn").disabled = true;
+    $("setupMsg").textContent = "";
+    secretCells.focus();
+  }
+
+  function showModeSelection() {
+    clearInterval(timerId);
+    secret = "";
+    guessCount = 0;
+    gameOver = false;
+    playerNames = [];
+    selectPlayerCount("2");
+    selectSetter("");
+    hideAllPanels();
+    $("board").innerHTML = "";
+    $("winPanel").textContent = "";
+    $("winPanel").className = "panel hidden";
+    secretCells.clear();
+    guessCells.clear();
+    $("setupMsg").textContent = "";
+    $("guessMsg").textContent = "";
+    $("modePanel").classList.remove("hidden");
+    setActive(null);
+  }
+
+  $("modeStartBtn").onclick = function () {
+    if (!selectedMode) return;
+    if (selectedMode === "player") {
+      showPlayerCountSelection();
+    } else if (selectedMode === "computer") {
+      startGame(randomEquation());
+    }
+  };
+
+  $("playerCountNextBtn").onclick = function () {
+    showPlayerNameInputs();
+  };
+
+  $("playerCountBackModeBtn").onclick = function () {
+    showModeSelection();
+  };
+
+  $("playerNamesNextBtn").onclick = function () {
+    if (!savePlayerNamesFromInputs()) return;
+    showSetterSelection();
+  };
+
+  $("playerNamesBackCountBtn").onclick = function () {
+    showPlayerCountSelection();
+  };
+
+  $("setterConfirmBtn").onclick = function () {
+    if (!selectedSetter) return;
+    showSetupForPlayer();
+  };
+
+  $("setterBackNamesBtn").onclick = function () {
+    showPlayerNameInputs();
+  };
+
+  $("backSetterBtn").onclick = function () {
+    secretCells.clear();
+    $("setupMsg").textContent = "";
+    showSetterSelection();
+  };
+
+  function startGame(text) {
+    secret = text;
+    guessCount = 0;
+    gameOver = false;
+    secretCells.clear();
+    $("count").textContent = "0";
+    $("board").innerHTML = "";
+    $("winPanel").textContent = "";
+    $("winPanel").className = "panel hidden";
+    hideAllPanels();
+    $("activeModeLabel").textContent = selectedMode === "computer"
+      ? "模式：🤖 電腦出題"
+      : "模式：👤 玩家出題";
+
+    if (selectedMode === "player" && selectedSetter) {
+      $("activeSetterLabel").textContent = "出題玩家：" + selectedSetter;
+      $("activeSetterLabel").classList.remove("hidden");
+    } else {
+      $("activeSetterLabel").textContent = "";
+      $("activeSetterLabel").classList.add("hidden");
+    }
+
+    $("gamePanel").classList.remove("hidden");
+    setActive(guessCells);
+    guessCells.clear();
+    guessCells.disable(false);
+    $("guessBtn").disabled = true;
+    $("guessMsg").textContent = "";
+    guessCells.focus();
+    clearInterval(timerId);
+    startTimer();
+  }
+
+  $("startBtn").onclick = function () {
+    if (!secretCells.isFull()) return;
+    var text = secretCells.text();
+    var problem = checkEquation(text);
+    if (problem) {
+      $("setupMsg").textContent = problem;
+      $("setupMsg").className = "message error";
+      return;
+    }
+    $("setupMsg").textContent = "";
+    secretCells.clear();
+    startGame(text);
+  };
+
+  $("randomBtn").onclick = function () { startGame(randomEquation()); };
+
+  function submitGuess() {
+    if (gameOver || !guessCells.isFull()) return;
+    var text = guessCells.text();
+    guessCount++;
+    $("count").textContent = guessCount;
+
+    var colors = compare(text, secret);
+    var row = document.createElement("div");
+    row.className = "row";
+    for (var i = 0; i < 9; i++) {
+      var cell = document.createElement("div");
+      cell.className = "cell " + colors[i];
+      cell.textContent = text[i];
+      row.appendChild(cell);
+    }
+    $("board").insertBefore(row, $("board").firstChild);
+    guessCells.clear();
+    $("guessBtn").disabled = true;
+    guessCells.focus();
+
+    if (text === secret) {
+      gameOver = true;
+      clearInterval(timerId);
+      var seconds = Math.floor((Date.now() - startTime) / 1000);
+      $("winPanel").textContent = "恭喜！答案係 " + secret + "，你用咗 " + guessCount +
+        " 次猜測同 " + formatTime(seconds) + "。";
+      $("winPanel").className = "panel win";
+      guessCells.disable(true);
+      $("guessBtn").disabled = true;
+    }
+  }
+
+  $("guessBtn").onclick = submitGuess;
+
+  $("newBtn").onclick = function () {
+    showModeSelection();
+  };
+
+  // 初始畫面：初始化 Supabase 並喺 console 測試連線，同時保留所有單機畫面與功能
+  testSupabaseConnection();
+  setActive(null);
+</script>
+</body>
+</html>
