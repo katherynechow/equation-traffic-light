@@ -776,8 +776,22 @@
         }
       }
     } else if (roomMode === "player" && isQuestionReady) {
-      if (mpCurrentScreen !== "mp_question_ready") {
-        showMultiplayerQuestionReady(roomData);
+      if (isRoomHost) {
+        if (mpCurrentScreen !== "mp_question_ready") {
+          showMultiplayerQuestionReady(roomData);
+        }
+      } else {
+        console.log("[MP Sync] question_ready detected");
+        console.log("[MP Sync] isHost = false");
+        var mpSecret = (roomData && roomData.secret_equation) ? String(roomData.secret_equation).trim() : "";
+        console.log("[MP Sync] secret_equation received =", !!mpSecret);
+        if (mpSecret && mpCurrentScreen !== "mp_guessing") {
+          console.log("[MP Sync] switching to guessing screen");
+          mpCurrentScreen = "mp_guessing";
+          selectedMode = "player";
+          selectedSetter = (roomData && roomData.setter_name) ? String(roomData.setter_name) : selectedSetter;
+          startGame(mpSecret);
+        }
       }
     }
   }
@@ -790,7 +804,7 @@
     try {
       var query = client
         .from("rooms")
-        .select("id, room_code, mode, player_count, setter_name, status");
+        .select("id, room_code, mode, player_count, setter_name, secret_equation, status");
       if (activeRoomId) {
         query = query.eq("id", activeRoomId);
       } else {
@@ -888,7 +902,7 @@
         .from("rooms")
         .update({ status: "playing" })
         .eq(filterCol, filterVal)
-        .select("id, room_code, mode, player_count, setter_name, status")
+        .select("id, room_code, mode, player_count, setter_name, secret_equation, status")
         .maybeSingle();
 
       var errText = updateRes.error ? (updateRes.error.message || String(updateRes.error)) : "null";
@@ -902,7 +916,7 @@
 
       var dbRes = await client
         .from("rooms")
-        .select("id, room_code, mode, player_count, setter_name, status")
+        .select("id, room_code, mode, player_count, setter_name, secret_equation, status")
         .eq(filterCol, filterVal)
         .maybeSingle();
 
@@ -1048,7 +1062,7 @@
     try {
       var res = await client
         .from("rooms")
-        .select("id, room_code, mode, player_count, setter_name, status")
+        .select("id, room_code, mode, player_count, setter_name, secret_equation, status")
         .eq("room_code", code)
         .maybeSingle();
 
@@ -1585,7 +1599,7 @@
           status: "question_ready"
         })
         .eq(filterCol, filterVal)
-        .select("id, room_code, mode, player_count, setter_name, status")
+        .select("id, room_code, mode, player_count, setter_name, secret_equation, status")
         .maybeSingle();
 
       if (res.error) {
@@ -1656,8 +1670,8 @@
       gameOver = true;
       clearInterval(timerId);
       var seconds = Math.floor((Date.now() - startTime) / 1000);
-      $("winPanel").textContent = "恭喜！答案係 " + secret + "，你用咗 " + guessCount +
-        " 次猜測同 " + formatTime(seconds) + "。";
+      $("winPanel").textContent = "恭喜！你用咗 " + guessCount +
+        " 次猜測同 " + formatTime(seconds) + " 估中答案。";
       $("winPanel").className = "panel win";
       guessCells.disable(true);
       $("guessBtn").disabled = true;
@@ -1676,3 +1690,4 @@
 </script>
 </body>
 </html>
+```[cite: 12]
