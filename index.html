@@ -503,10 +503,6 @@
       <span>🟡 字啱，位置錯</span>
       <span>🔴 答案入面冇呢個字</span>
     </div>
-    <div id="mpGameGuessFeed" class="mp-guess-feed hidden">
-      <div class="mp-guess-feed-title">多人猜測同步紀錄</div>
-      <div id="mpGameGuessFeedList"></div>
-    </div>
   </section>
 
   <section class="panel hidden" id="keyPanel"><div class="kb" id="keyboard"></div></section>
@@ -804,8 +800,6 @@
     var readyPanel = $("mpQuestionReadyPanel");
     var readyFeedBox = $("mpReadyGuessFeed");
     var readyListEl = $("mpReadyGuessFeedList");
-    var gameFeedBox = $("mpGameGuessFeed");
-    var gameListEl = $("mpGameGuessFeedList");
 
     var list = normalizeMpGuesses(guessesList);
     mpSyncedGuesses = list;
@@ -819,8 +813,6 @@
       if (listEl) listEl.innerHTML = "";
       if (readyFeedBox) readyFeedBox.classList.add("hidden");
       if (readyListEl) readyListEl.innerHTML = "";
-      if (gameFeedBox) gameFeedBox.classList.add("hidden");
-      if (gameListEl) gameListEl.innerHTML = "";
       mpLastRenderedGuessKey = "";
       return;
     }
@@ -831,8 +823,7 @@
 
     var hasAllContainers =
       listEl && listEl.children.length === list.length &&
-      readyListEl && readyListEl.children.length === list.length &&
-      gameListEl && gameListEl.children.length === list.length;
+      readyListEl && readyListEl.children.length === list.length;
 
     if (signature !== mpLastRenderedGuessKey || !hasAllContainers) {
       mpLastRenderedGuessKey = signature;
@@ -844,10 +835,6 @@
       if (readyListEl) {
         readyListEl.innerHTML = "";
         readyListEl.appendChild(buildGuessFeedCards(list));
-      }
-      if (gameListEl) {
-        gameListEl.innerHTML = "";
-        gameListEl.appendChild(buildGuessFeedCards(list));
       }
     }
 
@@ -862,10 +849,14 @@
         readyPanel.classList.remove("hidden");
       }
     }
-    if (gameFeedBox && gameListEl && gameListEl.children.length > 0) {
-      gameFeedBox.classList.remove("hidden");
-      gameFeedBox.style.display = "block";
-    }
+  }
+
+  function syncBoardVisibilityForMode() {
+    var boardEl = $("board");
+    if (!boardEl) return;
+    var isMultiplayer = !!(activeRoomCode || mpCurrentScreen === "mp_guessing");
+    boardEl.classList.toggle("hidden", isMultiplayer);
+    boardEl.style.display = isMultiplayer ? "none" : "";
   }
 
   function renderSyncedRoomState(roomData) {
@@ -874,10 +865,12 @@
     if (!activeRoomCode) {
       panel.classList.add("hidden");
       if (debugBox) debugBox.classList.add("hidden");
+      syncBoardVisibilityForMode();
       return;
     }
     panel.classList.remove("hidden");
     if (debugBox) debugBox.classList.remove("hidden");
+    syncBoardVisibilityForMode();
 
     var rawStatus = (roomData && roomData.status) ? String(roomData.status) : (activeRoomStatus || "waiting");
     activeRoomStatus = rawStatus;
@@ -1159,10 +1152,9 @@
     $("mpGuessFeedList").innerHTML = "";
     if ($("mpReadyGuessFeed")) $("mpReadyGuessFeed").classList.add("hidden");
     if ($("mpReadyGuessFeedList")) $("mpReadyGuessFeedList").innerHTML = "";
-    if ($("mpGameGuessFeed")) $("mpGameGuessFeed").classList.add("hidden");
-    if ($("mpGameGuessFeedList")) $("mpGameGuessFeedList").innerHTML = "";
     $("randomBtn").classList.remove("hidden");
     $("backSetterBtn").textContent = "返回選擇出題玩家";
+    syncBoardVisibilityForMode();
   }
 
   async function createMultiplayerRoom() {
@@ -1773,6 +1765,7 @@
     }
 
     $("gamePanel").classList.remove("hidden");
+    syncBoardVisibilityForMode();
     setActive(guessCells);
     guessCells.clear();
     guessCells.disable(false);
