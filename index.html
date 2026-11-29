@@ -161,18 +161,22 @@
 
   /* 多人猜測同步紀錄 */
   .mp-guess-feed {
-    margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line);
+    display: block; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line);
   }
+  .mp-guess-feed.hidden { display: none !important; }
   .mp-guess-feed-title {
     font-size: 0.92rem; font-weight: bold; margin-bottom: 8px;
   }
   .mp-guess-item {
-    margin-bottom: 10px; padding: 8px 10px; border-radius: 8px;
+    display: block; margin-bottom: 10px; padding: 8px 10px; border-radius: 8px;
     background: #fff; border: 1px solid var(--line);
   }
   .mp-guess-item-label {
-    font-size: 0.88rem; font-weight: bold; margin-bottom: 6px; color: var(--ink);
+    display: block; font-size: 0.88rem; font-weight: bold; margin-bottom: 6px; color: var(--ink);
   }
+  .mp-guess-item .cell.green { background: var(--green); }
+  .mp-guess-item .cell.yellow { background: var(--yellow); color: #1c2530; }
+  .mp-guess-item .cell.red { background: var(--red); }
 
   /* 多人房間狀態同步面板 */
   .mp-room-panel {
@@ -330,6 +334,7 @@
         <button type="button" id="mpHostStartBtn" class="hidden">開始遊戲</button>
         <button type="button" id="mpLeaveRoomBtn" class="alt">離開房間同步</button>
       </div>
+
     </div>
 
     <div class="sb-test-row">
@@ -457,6 +462,10 @@
     </div>
     <h2>✅ 出題已完成</h2>
     <p id="mpQuestionReadyDesc">出題玩家已完成設定方程式，已進入「出題已完成（question_ready）」狀態，準備進入下一步。</p>
+    <div id="mpReadyGuessFeed" class="mp-guess-feed hidden">
+      <div class="mp-guess-feed-title">多人猜測同步紀錄</div>
+      <div id="mpReadyGuessFeedList"></div>
+    </div>
     <div class="buttons">
       <button type="button" id="mpReadyBackBtn" class="alt">返回模式選擇</button>
     </div>
@@ -493,6 +502,10 @@
       <span>🟢 字啱，位置啱</span>
       <span>🟡 字啱，位置錯</span>
       <span>🔴 答案入面冇呢個字</span>
+    </div>
+    <div id="mpGameGuessFeed" class="mp-guess-feed hidden">
+      <div class="mp-guess-feed-title">多人猜測同步紀錄</div>
+      <div id="mpGameGuessFeedList"></div>
     </div>
   </section>
 
@@ -718,6 +731,9 @@
       ? "✅ 你已將 9 格方程式答案寫入 Supabase，房間狀態已更新為「出題已完成（question_ready）」，其他玩家已同步收到。"
       : "✅ 出題玩家（" + setterLabel + "）已完成出題！房間狀態已同步更新為「出題已完成（question_ready）」。";
     $("mpQuestionReadyPanel").classList.remove("hidden");
+    if (mpSyncedGuesses && mpSyncedGuesses.length > 0) {
+      renderMultiplayerGuessFeed(mpSyncedGuesses);
+    }
   }
 
   function getCurrentMpPlayerName(roomData) {
@@ -749,35 +765,8 @@
     return [];
   }
 
-  function renderMultiplayerGuessFeed(guessesList) {
-    var feedBox = $("mpGuessFeed");
-    var listEl = $("mpGuessFeedList");
-    if (!feedBox || !listEl) return;
-
-    var list = normalizeMpGuesses(guessesList);
-    mpSyncedGuesses = list;
-    if (list.length > 0) {
-      appendMpDebugLog("DEBUG: rendering guess feed");
-    }
-    console.log("[MP Guess] render feed", list.length);
-
-    if (list.length === 0) {
-      feedBox.classList.add("hidden");
-      listEl.innerHTML = "";
-      mpLastRenderedGuessKey = "";
-      return;
-    }
-
-    var signature = list.map(function (g) {
-      return (g.player || "") + "#" + (g.attempt || "") + "#" + (g.guess || "");
-    }).join("|");
-
-    if (signature === mpLastRenderedGuessKey) return;
-    mpLastRenderedGuessKey = signature;
-
-    feedBox.classList.remove("hidden");
-    listEl.innerHTML = "";
-
+  function buildGuessFeedCards(list) {
+    var frag = document.createDocumentFragment();
     for (var i = list.length - 1; i >= 0; i--) {
       var item = list[i];
       var guessText = String(item.guess || "");
@@ -804,7 +793,78 @@
         rowDiv.appendChild(cell);
       }
       card.appendChild(rowDiv);
-      listEl.appendChild(card);
+      frag.appendChild(card);
+    }
+    return frag;
+  }
+
+  function renderMultiplayerGuessFeed(guessesList) {
+    var feedBox = $("mpGuessFeed");
+    var listEl = $("mpGuessFeedList");
+    var readyPanel = $("mpQuestionReadyPanel");
+    var readyFeedBox = $("mpReadyGuessFeed");
+    var readyListEl = $("mpReadyGuessFeedList");
+    var gameFeedBox = $("mpGameGuessFeed");
+    var gameListEl = $("mpGameGuessFeedList");
+
+    var list = normalizeMpGuesses(guessesList);
+    mpSyncedGuesses = list;
+    if (list.length > 0) {
+      appendMpDebugLog("DEBUG: rendering guess feed");
+    }
+    console.log("[MP Guess] render feed", list.length);
+
+    if (list.length === 0) {
+      if (feedBox) feedBox.classList.add("hidden");
+      if (listEl) listEl.innerHTML = "";
+      if (readyFeedBox) readyFeedBox.classList.add("hidden");
+      if (readyListEl) readyListEl.innerHTML = "";
+      if (gameFeedBox) gameFeedBox.classList.add("hidden");
+      if (gameListEl) gameListEl.innerHTML = "";
+      mpLastRenderedGuessKey = "";
+      return;
+    }
+
+    var signature = list.map(function (g) {
+      return (g.player || "") + "#" + (g.attempt || "") + "#" + (g.guess || "");
+    }).join("|");
+
+    var hasAllContainers =
+      listEl && listEl.children.length === list.length &&
+      readyListEl && readyListEl.children.length === list.length &&
+      gameListEl && gameListEl.children.length === list.length;
+
+    if (signature !== mpLastRenderedGuessKey || !hasAllContainers) {
+      mpLastRenderedGuessKey = signature;
+
+      if (listEl) {
+        listEl.innerHTML = "";
+        listEl.appendChild(buildGuessFeedCards(list));
+      }
+      if (readyListEl) {
+        readyListEl.innerHTML = "";
+        readyListEl.appendChild(buildGuessFeedCards(list));
+      }
+      if (gameListEl) {
+        gameListEl.innerHTML = "";
+        gameListEl.appendChild(buildGuessFeedCards(list));
+      }
+    }
+
+    if (feedBox && listEl && listEl.children.length > 0) {
+      feedBox.classList.remove("hidden");
+      feedBox.style.display = "block";
+    }
+    if (readyFeedBox && readyListEl && readyListEl.children.length > 0) {
+      readyFeedBox.classList.remove("hidden");
+      readyFeedBox.style.display = "block";
+      if (readyPanel && mpCurrentScreen === "mp_question_ready") {
+        readyPanel.classList.remove("hidden");
+      }
+    }
+    if (gameFeedBox && gameListEl && gameListEl.children.length > 0) {
+      gameFeedBox.classList.remove("hidden");
+      gameFeedBox.style.display = "block";
     }
   }
 
@@ -1097,6 +1157,10 @@
     if ($("mpDebugBox")) $("mpDebugBox").classList.add("hidden");
     $("mpGuessFeed").classList.add("hidden");
     $("mpGuessFeedList").innerHTML = "";
+    if ($("mpReadyGuessFeed")) $("mpReadyGuessFeed").classList.add("hidden");
+    if ($("mpReadyGuessFeedList")) $("mpReadyGuessFeedList").innerHTML = "";
+    if ($("mpGameGuessFeed")) $("mpGameGuessFeed").classList.add("hidden");
+    if ($("mpGameGuessFeedList")) $("mpGameGuessFeedList").innerHTML = "";
     $("randomBtn").classList.remove("hidden");
     $("backSetterBtn").textContent = "返回選擇出題玩家";
   }
