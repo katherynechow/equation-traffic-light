@@ -789,6 +789,48 @@
     }
   }
 
+  function showMultiplayerGuessingScreen(roomData) {
+    var setterLabel = (roomData && roomData.setter_name) ? String(roomData.setter_name) : selectedSetter;
+    var roomMode = (roomData && roomData.mode) ? String(roomData.mode) : "player";
+    mpCurrentScreen = "mp_guessing";
+    selectedMode = roomMode;
+    selectedSetter = setterLabel;
+    secret = null;
+    guessCount = 0;
+    gameOver = false;
+    secretCells.clear();
+    $("count").textContent = "0";
+    $("board").innerHTML = "";
+    $("winPanel").textContent = "";
+    $("winPanel").className = "panel hidden";
+    hideAllPanels();
+    $("activeModeLabel").textContent = selectedMode === "computer"
+      ? "模式：🤖 電腦出題"
+      : "模式：👤 玩家出題";
+
+    if (selectedMode === "player" && selectedSetter) {
+      $("activeSetterLabel").textContent = "出題玩家：" + selectedSetter;
+      $("activeSetterLabel").classList.remove("hidden");
+    } else {
+      $("activeSetterLabel").textContent = "";
+      $("activeSetterLabel").classList.add("hidden");
+    }
+
+    $("gamePanel").classList.remove("hidden");
+    syncBoardVisibilityForMode();
+    setActive(guessCells);
+    guessCells.clear();
+    guessCells.disable(false);
+    $("guessBtn").disabled = true;
+    $("guessMsg").textContent = "";
+    guessCells.focus();
+    clearInterval(timerId);
+    startTimer();
+    if (mpSyncedGuesses && mpSyncedGuesses.length > 0) {
+      renderMultiplayerGuessFeed(mpSyncedGuesses);
+    }
+  }
+
   function getCurrentMpPlayerName(roomData) {
     var playersArr = (roomData && Array.isArray(roomData.players))
       ? roomData.players
@@ -1057,14 +1099,9 @@
       } else {
         console.log("[MP Sync] question_ready detected");
         console.log("[MP Sync] isHost = false");
-        var mpSecret = (roomData && roomData.secret_equation) ? String(roomData.secret_equation).trim() : "";
-        console.log("[MP Sync] secret_equation received =", !!mpSecret);
-        if (mpSecret && mpCurrentScreen !== "mp_guessing") {
+        if (mpCurrentScreen !== "mp_guessing") {
           console.log("[MP Sync] switching to guessing screen");
-          mpCurrentScreen = "mp_guessing";
-          selectedMode = "player";
-          selectedSetter = (roomData && roomData.setter_name) ? String(roomData.setter_name) : selectedSetter;
-          startGame(mpSecret);
+          showMultiplayerGuessingScreen(roomData);
         }
       }
     }
@@ -1084,9 +1121,12 @@
     if (!client || typeof client.from !== "function") return;
 
     try {
+      var selectCols = isRoomHost
+        ? "id, room_code, mode, player_count, players, setter_name, secret_equation, status, guesses"
+        : "id, room_code, mode, player_count, players, setter_name, status, guesses";
       var query = client
         .from("rooms")
-        .select("id, room_code, mode, player_count, players, setter_name, secret_equation, status, guesses");
+        .select(selectCols);
       if (activeRoomId) {
         query = query.eq("id", activeRoomId);
       } else {
@@ -2087,6 +2127,12 @@
       return;
     }
     var text = guessCells.text();
+    if (activeRoomCode && mpCurrentScreen === "mp_guessing" && !secret) {
+      $("guessMsg").textContent = "目前尚未接駁伺服器端答案驗證（server-side guess validation），暫時無法喺本地比對答案。";
+      $("guessMsg").className = "message error";
+      appendMpDebugLog("DEBUG: submitGuess skipped - server-side validation required (no local secret)");
+      return;
+    }
     guessCount++;
     $("count").textContent = guessCount;
 
