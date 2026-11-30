@@ -1380,6 +1380,8 @@
     $("mpGuessFeedList").innerHTML = "";
     if ($("mpReadyGuessFeed")) $("mpReadyGuessFeed").classList.add("hidden");
     if ($("mpReadyGuessFeedList")) $("mpReadyGuessFeedList").innerHTML = "";
+    $("winPanel").textContent = "";
+    $("winPanel").className = "panel hidden";
     $("randomBtn").classList.remove("hidden");
     $("backSetterBtn").textContent = "返回選擇出題玩家";
     syncBoardVisibilityForMode();
@@ -2387,6 +2389,9 @@
   $("guessBtn").onclick = submitGuess;
 
   $("newBtn").onclick = function () {
+    if (activeRoomCode) {
+      leaveMultiplayerRoomSync();
+    }
     showModeSelection();
   };
 
