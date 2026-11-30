@@ -600,6 +600,7 @@
   var mpDebugLogs = [];
   var mpSyncedGuesses = [];
   var mpLastRenderedGuessKey = "";
+  var mpLastScrolledGuessCount = 0;
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -814,6 +815,7 @@
       if (readyFeedBox) readyFeedBox.classList.add("hidden");
       if (readyListEl) readyListEl.innerHTML = "";
       mpLastRenderedGuessKey = "";
+      mpLastScrolledGuessCount = 0;
       return;
     }
 
@@ -821,6 +823,7 @@
       return (g.player || "") + "#" + (g.attempt || "") + "#" + (g.guess || "");
     }).join("|");
 
+    var hasNewGuess = list.length > mpLastScrolledGuessCount;
     var hasAllContainers =
       listEl && listEl.children.length === list.length &&
       readyListEl && readyListEl.children.length === list.length;
@@ -841,6 +844,10 @@
     if (feedBox && listEl && listEl.children.length > 0) {
       feedBox.classList.remove("hidden");
       feedBox.style.display = "block";
+      if (hasNewGuess && mpCurrentScreen === "mp_guessing" && typeof feedBox.scrollIntoView === "function") {
+        mpLastScrolledGuessCount = list.length;
+        feedBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
     }
     if (readyFeedBox && readyListEl && readyListEl.children.length > 0) {
       readyFeedBox.classList.remove("hidden");
@@ -1145,6 +1152,7 @@
     mpCurrentScreen = "";
     mpSyncedGuesses = [];
     mpLastRenderedGuessKey = "";
+    mpLastScrolledGuessCount = 0;
     $("mpRoomSyncPanel").classList.add("hidden");
     $("mpRoomStartedBanner").classList.add("hidden");
     if ($("mpDebugBox")) $("mpDebugBox").classList.add("hidden");
