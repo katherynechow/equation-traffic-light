@@ -308,6 +308,23 @@
       <button type="button" id="joinRoomBtn" class="alt">加入房間</button>
     </div>
 
+    <div id="createRoomBox" class="join-room-box hidden">
+      <label for="createRoomMaxPlayersSelect">選擇房間最大玩家人數（2–8 人）</label>
+      <select id="createRoomMaxPlayersSelect" class="join-room-input" style="letter-spacing: 0; text-transform: none; font-family: inherit;">
+        <option value="2">2 位玩家</option>
+        <option value="3">3 位玩家</option>
+        <option value="4">4 位玩家</option>
+        <option value="5">5 位玩家</option>
+        <option value="6">6 位玩家</option>
+        <option value="7">7 位玩家</option>
+        <option value="8">8 位玩家</option>
+      </select>
+      <div class="buttons">
+        <button type="button" id="confirmCreateRoomBtn">確認建立房間</button>
+        <button type="button" id="cancelCreateRoomBtn" class="alt">取消</button>
+      </div>
+    </div>
+
     <div id="joinRoomBox" class="join-room-box hidden">
       <label for="joinRoomCodeInput">輸入 Room Code</label>
       <input type="text" id="joinRoomCodeInput" class="join-room-input" maxlength="10" placeholder="例如 WJ6TVA">
@@ -1311,8 +1328,24 @@
     syncBoardVisibilityForMode();
   }
 
+  function toggleCreateRoomBox(show) {
+    var box = $("createRoomBox");
+    if (!box) return;
+    if (show) {
+      toggleJoinRoomBox(false);
+      var sel = $("createRoomMaxPlayersSelect");
+      if (sel) {
+        sel.value = selectedPlayerCount || "2";
+      }
+      box.classList.remove("hidden");
+    } else {
+      box.classList.add("hidden");
+    }
+  }
+
   async function createMultiplayerRoom() {
     var btn = $("createRoomBtn");
+    var confirmBtn = $("confirmCreateRoomBtn");
     var client = supabaseClient || initSupabaseClient();
 
     if (!SUPABASE_CONFIG.SUPABASE_URL || !SUPABASE_CONFIG.SUPABASE_ANON_KEY) {
@@ -1326,9 +1359,13 @@
     }
 
     var modeToSave = selectedMode || "player";
-    var countNum = parseInt(selectedPlayerCount, 10) || 2;
+    var maxSelect = $("createRoomMaxPlayersSelect");
+    var rawCount = (maxSelect && maxSelect.value) ? maxSelect.value : selectedPlayerCount;
+    var countNum = parseInt(rawCount, 10) || 2;
     if (countNum < 2) countNum = 2;
     if (countNum > 8) countNum = 8;
+    selectedPlayerCount = String(countNum);
+
     var hostPlayerId = generateMpPlayerId();
     var playersToSave = buildInitialPlayersList(hostPlayerId);
     var hostNameToSave = playersToSave[0].name;
@@ -1338,6 +1375,7 @@
     var roomCode = generateRoomCode();
 
     btn.disabled = true;
+    if (confirmBtn) confirmBtn.disabled = true;
     try {
       var res = await client
         .from("rooms")
@@ -1367,6 +1405,7 @@
           isHost: true,
           name: hostNameToSave
         });
+        toggleCreateRoomBox(false);
         showRoomStatus("房間建立成功", createdCode, false);
         startRoomPolling(createdCode, true, res.data);
       }
@@ -1375,6 +1414,7 @@
       showRoomStatus("Supabase 連線失敗：" + errMsg, "", true);
     } finally {
       btn.disabled = false;
+      if (confirmBtn) confirmBtn.disabled = false;
     }
   }
 
@@ -1708,8 +1748,10 @@
 
   $("modePlayerBtn").onclick = function () { selectMode("player"); };
   $("modeComputerBtn").onclick = function () { selectMode("computer"); };
-  $("createRoomBtn").onclick = function () { createMultiplayerRoom(); };
-  $("joinRoomBtn").onclick = function () { toggleJoinRoomBox(true); };
+  $("createRoomBtn").onclick = function () { toggleCreateRoomBox(true); };
+  $("confirmCreateRoomBtn").onclick = function () { createMultiplayerRoom(); };
+  $("cancelCreateRoomBtn").onclick = function () { toggleCreateRoomBox(false); };
+  $("joinRoomBtn").onclick = function () { toggleCreateRoomBox(false); toggleJoinRoomBox(true); };
   $("cancelJoinRoomBtn").onclick = function () { toggleJoinRoomBox(false); };
   $("confirmJoinRoomBtn").onclick = function () { joinRoomByCode(); };
   $("mpHostStartBtn").onclick = function () {
