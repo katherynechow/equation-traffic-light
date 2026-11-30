@@ -657,6 +657,7 @@
   var mpSyncedGuesses = [];
   var mpLastRenderedGuessKey = "";
   var mpLastScrolledGuessCount = 0;
+  var mpGuessSubmitting = false;
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -1297,6 +1298,7 @@
     mpSyncedGuesses = [];
     mpLastRenderedGuessKey = "";
     mpLastScrolledGuessCount = 0;
+    mpGuessSubmitting = false;
     $("mpRoomSyncPanel").classList.add("hidden");
     $("mpRoomStartedBanner").classList.add("hidden");
     if ($("mpDebugBox")) $("mpDebugBox").classList.add("hidden");
@@ -2120,6 +2122,140 @@
     }
   }
 
+  function renderGuessResultRow(text, colors) {
+    var row = document.createElement("div");
+    row.className = "row";
+    for (var i = 0; i < 9; i++) {
+      var cell = document.createElement("div");
+      cell.className = "cell " + (colors[i] || "red");
+      cell.textContent = text[i];
+      row.appendChild(cell);
+    }
+    $("board").insertBefore(row, $("board").firstChild);
+  }
+
+  function showWinState(totalAttempts) {
+    gameOver = true;
+    clearInterval(timerId);
+    var seconds = Math.floor((Date.now() - startTime) / 1000);
+    $("winPanel").textContent = "恭喜！你用咗 " + totalAttempts +
+      " 次猜測同 " + formatTime(seconds) + " 估中答案。";
+    $("winPanel").className = "panel win";
+    guessCells.disable(true);
+    $("guessBtn").disabled = true;
+  }
+
+  function isValidGuessFormat(text) {
+    if (!text || text.length !== 9) return false;
+    for (var i = 0; i < 9; i++) {
+      if (ALLOWED.indexOf(text[i]) === -1) return false;
+    }
+    return true;
+  }
+
+  async function submitMultiplayerGuessViaRpc(text) {
+    if (mpGuessSubmitting) return;
+
+    if (!isValidGuessFormat(text)) {
+      $("guessMsg").textContent = "請填滿 9 個有效字元（0-9 及 + - * / ^ =）。";
+      $("guessMsg").className = "message error";
+      return;
+    }
+
+    var client = supabaseClient || initSupabaseClient();
+    if (!client || typeof client.rpc !== "function") {
+      $("guessMsg").textContent = "Supabase 連線失敗：未能初始化 Supabase client。";
+      $("guessMsg").className = "message error";
+      appendMpDebugLog("DEBUG: submit_guess_atomic ERROR = missing supabaseClient", true);
+      return;
+    }
+
+    var savedId = loadMpPlayerIdentity(activeRoomCode);
+    var playerIdToUse = mpMyPlayerId || (savedId && savedId.playerId ? savedId.playerId : "");
+    if (!playerIdToUse) {
+      $("guessMsg").textContent = "未能識別你的玩家身份，請重新加入房間。";
+      $("guessMsg").className = "message error";
+      appendMpDebugLog("DEBUG: submit_guess_atomic ERROR = missing mpMyPlayerId", true);
+      return;
+    }
+
+    mpGuessSubmitting = true;
+    $("guessBtn").disabled = true;
+    $("guessMsg").textContent = "正在驗證猜測...";
+    $("guessMsg").className = "message";
+    appendMpDebugLog("DEBUG: submit_guess_atomic START");
+
+    try {
+      var res = await client.rpc("submit_guess_atomic", {
+        p_room_code: activeRoomCode,
+        p_player_id: playerIdToUse,
+        p_guess: text
+      });
+
+      if (res.error) {
+        var rpcErrMsg = res.error.message || "伺服器驗證失敗";
+        $("guessMsg").textContent = "提交猜測失敗：" + rpcErrMsg;
+        $("guessMsg").className = "message error";
+        appendMpDebugLog("DEBUG: submit_guess_atomic ERROR = " + rpcErrMsg, true);
+        return;
+      }
+
+      var payload = res.data;
+      if (!payload || payload.success !== true) {
+        var reason = (payload && payload.reason) ? String(payload.reason) : "";
+        var errText = "提交猜測失敗，請稍後再試。";
+        if (reason === "ROOM_NOT_FOUND") {
+          errText = "找不到此房間，請確認房間狀態。";
+        } else if (reason === "INVALID_PLAYER") {
+          errText = "你的玩家身份無效，請重新加入房間。";
+        } else if (reason === "GAME_NOT_READY") {
+          errText = "房間尚未準備好接受猜測，請稍候。";
+        } else if (reason === "INVALID_GUESS" || reason === "INVALID_INPUT") {
+          errText = "猜測格式無效，請輸入 9 個有效字元。";
+        }
+        $("guessMsg").textContent = errText;
+        $("guessMsg").className = "message error";
+        appendMpDebugLog("DEBUG: submit_guess_atomic REJECTED = " + (reason || "UNKNOWN"), true);
+        return;
+      }
+
+      var colors = Array.isArray(payload.colors) ? payload.colors : [];
+      var attemptNum = parseInt(payload.attempt, 10) || (guessCount + 1);
+      var isWin = payload.win === true;
+
+      guessCount = attemptNum;
+      $("count").textContent = guessCount;
+      $("guessMsg").textContent = "";
+      $("guessMsg").className = "message";
+
+      appendMpDebugLog("DEBUG: submit_guess_atomic SUCCESS attempt=" + attemptNum + " win=" + isWin);
+      console.log("[MP Guess] server validated", { attempt: attemptNum, guess: text, colors: colors, win: isWin });
+
+      renderGuessResultRow(text, colors);
+      guessCells.clear();
+      $("guessBtn").disabled = true;
+      guessCells.focus();
+
+      if (Array.isArray(payload.guesses)) {
+        renderMultiplayerGuessFeed(payload.guesses);
+      }
+
+      if (isWin) {
+        showWinState(guessCount);
+      }
+    } catch (err) {
+      var exMsg = (err && err.message) ? err.message : String(err);
+      $("guessMsg").textContent = "提交猜測時發生錯誤：" + exMsg;
+      $("guessMsg").className = "message error";
+      appendMpDebugLog("DEBUG: submit_guess_atomic EXCEPTION = " + exMsg, true);
+    } finally {
+      mpGuessSubmitting = false;
+      if (!gameOver) {
+        $("guessBtn").disabled = !guessCells.isFull();
+      }
+    }
+  }
+
   function submitGuess() {
     appendMpDebugLog("DEBUG: submitGuess ENTERED");
     if (gameOver || !guessCells.isFull()) {
@@ -2127,51 +2263,25 @@
       return;
     }
     var text = guessCells.text();
-    if (activeRoomCode && mpCurrentScreen === "mp_guessing" && !secret) {
-      $("guessMsg").textContent = "目前尚未接駁伺服器端答案驗證（server-side guess validation），暫時無法喺本地比對答案。";
-      $("guessMsg").className = "message error";
-      appendMpDebugLog("DEBUG: submitGuess skipped - server-side validation required (no local secret)");
+    appendMpDebugLog("DEBUG: activeRoomCode = " + (activeRoomCode || "(empty)"));
+    appendMpDebugLog("DEBUG: mpCurrentScreen = " + (mpCurrentScreen || "(empty)"));
+
+    if (activeRoomCode && mpCurrentScreen === "mp_guessing") {
+      submitMultiplayerGuessViaRpc(text);
       return;
     }
+
     guessCount++;
     $("count").textContent = guessCount;
 
     var colors = compare(text, secret);
-    appendMpDebugLog("DEBUG: activeRoomCode = " + (activeRoomCode || "(empty)"));
-    appendMpDebugLog("DEBUG: mpCurrentScreen = " + (mpCurrentScreen || "(empty)"));
-    if (activeRoomCode && mpCurrentScreen === "mp_guessing") {
-      console.log("[MP Guess] submit", { attempt: guessCount, guess: text });
-      console.log("[MP Guess] result", colors);
-    }
-
-    var row = document.createElement("div");
-    row.className = "row";
-    for (var i = 0; i < 9; i++) {
-      var cell = document.createElement("div");
-      cell.className = "cell " + colors[i];
-      cell.textContent = text[i];
-      row.appendChild(cell);
-    }
-    $("board").insertBefore(row, $("board").firstChild);
+    renderGuessResultRow(text, colors);
     guessCells.clear();
     $("guessBtn").disabled = true;
     guessCells.focus();
 
-    if (activeRoomCode && mpCurrentScreen === "mp_guessing") {
-      appendMpDebugLog("DEBUG: syncing guess...");
-      var playerLabel = getCurrentMpPlayerName({ setter_name: selectedSetter, players: mpLatestPlayers });
-      syncMultiplayerGuessToRoom(playerLabel, guessCount, text, colors);
-    }
-
     if (text === secret) {
-      gameOver = true;
-      clearInterval(timerId);
-      var seconds = Math.floor((Date.now() - startTime) / 1000);
-      $("winPanel").textContent = "恭喜！你用咗 " + guessCount +
-        " 次猜測同 " + formatTime(seconds) + " 估中答案。";
-      $("winPanel").className = "panel win";
-      guessCells.disable(true);
-      $("guessBtn").disabled = true;
+      showWinState(guessCount);
     }
   }
 
