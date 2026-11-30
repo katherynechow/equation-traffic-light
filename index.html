@@ -1011,11 +1011,27 @@
     var statusLower = rawStatus.toLowerCase();
     var isPlaying = statusLower === "playing";
     var isQuestionReady = statusLower === "question_ready";
-    var isStarted = isPlaying || isQuestionReady;
+    var isFinished = statusLower === "finished";
+    var isStarted = isPlaying || isQuestionReady || isFinished;
     var roomMode = (roomData && roomData.mode) ? String(roomData.mode) : (selectedMode || "player");
     var roomSetterName = (roomData && roomData.setter_name) ? String(roomData.setter_name) : (selectedSetter || "");
     var resolvedPlayerName = currentPlayerName || (playerNames && playerNames[0]) || (isRoomHost ? roomSetterName : "");
     currentPlayerName = resolvedPlayerName;
+
+    var parsedGuesses = (roomData && Object.prototype.hasOwnProperty.call(roomData, "guesses"))
+      ? normalizeMpGuesses(roomData.guesses)
+      : normalizeMpGuesses(mpSyncedGuesses);
+
+    var winnerGuess = null;
+    if (isFinished) {
+      for (var gIdx = parsedGuesses.length - 1; gIdx >= 0; gIdx--) {
+        if (parsedGuesses[gIdx] && parsedGuesses[gIdx].win === true) {
+          winnerGuess = parsedGuesses[gIdx];
+          break;
+        }
+      }
+    }
+    var winnerName = (winnerGuess && winnerGuess.player) ? String(winnerGuess.player) : "有玩家";
 
     console.log("[MP Sync] status =", rawStatus);
     console.log("[MP Sync] mode =", roomMode);
@@ -1024,7 +1040,9 @@
     console.log("[MP Sync] currentPlayerName =", resolvedPlayerName || null);
 
     var badge = $("mpRoomStatusBadge");
-    if (isQuestionReady) {
+    if (isFinished) {
+      badge.textContent = "狀態：遊戲已結束 (finished)";
+    } else if (isQuestionReady) {
       badge.textContent = "狀態：出題已完成 (question_ready)";
     } else if (isPlaying) {
       badge.textContent = "狀態：Playing / 遊戲開始";
@@ -1077,7 +1095,10 @@
       "<div>目前玩家：" + countText + "｜遊戲模式：" + modeText + "</div>";
 
     var banner = $("mpRoomStartedBanner");
-    if (isQuestionReady) {
+    if (isFinished) {
+      banner.textContent = "🏁 遊戲已結束！" + winnerName + " 已猜中答案！";
+      banner.classList.remove("hidden");
+    } else if (isQuestionReady) {
       banner.textContent = "✅ 出題已完成";
       banner.classList.remove("hidden");
     } else if (isPlaying) {
@@ -1091,7 +1112,7 @@
     if (isRoomHost) {
       hostBtn.classList.remove("hidden");
       hostBtn.disabled = isStarted;
-      hostBtn.textContent = isStarted ? "遊戲已開始" : "開始遊戲";
+      hostBtn.textContent = isFinished ? "遊戲已結束" : (isStarted ? "遊戲已開始" : "開始遊戲");
     } else {
       hostBtn.classList.add("hidden");
     }
@@ -1122,10 +1143,25 @@
           showMultiplayerGuessingScreen(roomData);
         }
       }
+    } else if (isFinished) {
+      if (isRoomHost) {
+        if (mpCurrentScreen !== "mp_question_ready") {
+          showMultiplayerQuestionReady(roomData);
+        }
+      } else {
+        if (mpCurrentScreen !== "mp_guessing") {
+          showMultiplayerGuessingScreen(roomData);
+        }
+      }
+      gameOver = true;
+      clearInterval(timerId);
+      guessCells.disable(true);
+      $("guessBtn").disabled = true;
+      $("winPanel").textContent = "遊戲已結束！" + winnerName + " 已猜中答案！";
+      $("winPanel").className = "panel win";
     }
 
     if (roomData && Object.prototype.hasOwnProperty.call(roomData, "guesses")) {
-      var parsedGuesses = normalizeMpGuesses(roomData.guesses);
       if (parsedGuesses.length > 0) {
         panel.classList.remove("hidden");
       }
