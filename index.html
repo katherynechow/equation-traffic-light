@@ -597,6 +597,62 @@
   var roomPollTimerId = null;
   var mpCurrentScreen = ""; // "", "mp_setting", "mp_waiting_question", "mp_question_ready"
   var currentPlayerName = "";
+  var mpMyPlayerId = "";
+  var mpLatestPlayers = [];
+
+  function generateMpPlayerId() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        return "p_" + window.crypto.randomUUID();
+      }
+    } catch (e) {}
+    return "p_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+  }
+
+  function getMpStorageKey(code) {
+    var clean = (code || "").trim().toUpperCase();
+    return clean ? ("mp_player_" + clean) : "";
+  }
+
+  function saveMpPlayerIdentity(code, identityObj) {
+    var key = getMpStorageKey(code);
+    if (!key || !identityObj) return;
+    try {
+      window.localStorage.setItem(key, JSON.stringify({
+        playerId: String(identityObj.playerId || ""),
+        roomCode: String(code || "").trim().toUpperCase(),
+        isHost: !!identityObj.isHost,
+        name: String(identityObj.name || "")
+      }));
+    } catch (e) {}
+  }
+
+  function loadMpPlayerIdentity(code) {
+    var key = getMpStorageKey(code);
+    if (!key) return null;
+    try {
+      var raw = window.localStorage.getItem(key);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (parsed && parsed.playerId) {
+        return {
+          playerId: String(parsed.playerId),
+          roomCode: String(parsed.roomCode || code || "").trim().toUpperCase(),
+          isHost: !!parsed.isHost,
+          name: String(parsed.name || "")
+        };
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function getDefaultSlotPlayerName(slotNum) {
+    var idx = (parseInt(slotNum, 10) || 1) - 1;
+    if (idx >= 0 && idx < ALL_SETTERS.length) {
+      return ALL_SETTERS[idx];
+    }
+    return "玩家 " + (idx + 1);
+  }
   var mpDebugLogs = [];
   var mpSyncedGuesses = [];
   var mpLastRenderedGuessKey = "";
@@ -666,18 +722,18 @@
     }
   }
 
-  function buildInitialPlayersList(countNum) {
-    var list = [];
-    for (var i = 0; i < countNum; i++) {
-      var customName = (playerNames[i] && playerNames[i].trim())
-        ? playerNames[i].trim().slice(0, 12)
-        : ALL_SETTERS[i];
-      list.push({
-        slot: i + 1,
-        name: customName
-      });
-    }
-    return list;
+  function buildInitialPlayersList(hostPlayerId) {
+    var hostName = (playerNames[0] && playerNames[0].trim())
+      ? playerNames[0].trim().slice(0, 12)
+      : getDefaultSlotPlayerName(1);
+    return [
+      {
+        playerId: hostPlayerId,
+        slot: 1,
+        name: hostName,
+        isHost: true
+      }
+    ];
   }
 
   function stopRoomPolling() {
@@ -734,19 +790,30 @@
   }
 
   function getCurrentMpPlayerName(roomData) {
+    var playersArr = (roomData && Array.isArray(roomData.players))
+      ? roomData.players
+      : (Array.isArray(mpLatestPlayers) ? mpLatestPlayers : []);
+
+    if (mpMyPlayerId) {
+      for (var i = 0; i < playersArr.length; i++) {
+        if (playersArr[i] && playersArr[i].playerId === mpMyPlayerId && playersArr[i].name) {
+          return String(playersArr[i].name).trim().slice(0, 12);
+        }
+      }
+    }
+
     if (currentPlayerName && currentPlayerName.trim()) {
       return currentPlayerName.trim().slice(0, 12);
     }
-    if (!isRoomHost) {
-      var playersArr = (roomData && Array.isArray(roomData.players)) ? roomData.players : [];
-      for (var i = 0; i < playersArr.length; i++) {
-        if (playersArr[i] && playersArr[i].name && playersArr[i].name !== roomData.setter_name) {
-          return String(playersArr[i].name);
-        }
-      }
-      return "玩家 A";
+
+    var saved = activeRoomCode ? loadMpPlayerIdentity(activeRoomCode) : null;
+    if (saved && saved.name && saved.name.trim()) {
+      return saved.name.trim().slice(0, 12);
     }
-    return (roomData && roomData.setter_name) ? String(roomData.setter_name) : (selectedSetter || "玩家 A");
+
+    return isRoomHost
+      ? ((roomData && roomData.setter_name) ? String(roomData.setter_name) : (selectedSetter || "玩家 A"))
+      : "玩家";
   }
 
   function normalizeMpGuesses(rawGuesses) {
@@ -906,13 +973,48 @@
     }
     badge.className = isStarted ? "mp-status-badge playing" : "mp-status-badge";
 
-    var roleText = isRoomHost ? "房主（iPhone / 建立者）" : "已加入玩家（iPad / 成員）";
-    var countText = (roomData && roomData.player_count) ? (roomData.player_count + " 位") : "-";
+    var playersList = (roomData && Array.isArray(roomData.players)) ? roomData.players : mpLatestPlayers;
+    if (roomData && Array.isArray(roomData.players)) {
+      mpLatestPlayers = roomData.players;
+    }
+
+    var savedIdObj = loadMpPlayerIdentity(activeRoomCode);
+    if (!mpMyPlayerId && savedIdObj && savedIdObj.playerId) {
+      mpMyPlayerId = savedIdObj.playerId;
+    }
+
+    var matchedSelf = null;
+    if (mpMyPlayerId && Array.isArray(playersList)) {
+      for (var pIdx = 0; pIdx < playersList.length; pIdx++) {
+        if (playersList[pIdx] && playersList[pIdx].playerId === mpMyPlayerId) {
+          matchedSelf = playersList[pIdx];
+          break;
+        }
+      }
+    }
+
+    if (matchedSelf) {
+      isRoomHost = !!matchedSelf.isHost;
+      currentPlayerName = String(matchedSelf.name || currentPlayerName || "");
+      saveMpPlayerIdentity(activeRoomCode, {
+        playerId: mpMyPlayerId,
+        roomCode: activeRoomCode,
+        isHost: isRoomHost,
+        name: currentPlayerName
+      });
+    } else if (savedIdObj && savedIdObj.name && !currentPlayerName) {
+      currentPlayerName = savedIdObj.name;
+    }
+
+    var myIdentityLabel = currentPlayerName || (savedIdObj && savedIdObj.name) || (isRoomHost ? (roomSetterName || "玩家 A") : "未識別");
+    var maxPlayerCount = (roomData && roomData.player_count) ? parseInt(roomData.player_count, 10) : (parseInt(selectedPlayerCount, 10) || 2);
+    var joinedPlayerCount = Array.isArray(playersList) ? playersList.length : 0;
+    var countText = (joinedPlayerCount > 0 ? joinedPlayerCount : 1) + " / " + (maxPlayerCount || "-");
     var modeText = roomMode ? formatRoomModeLabel(roomMode) : "-";
 
     $("mpRoomMetaText").innerHTML =
-      "<div>Room Code：<strong>" + activeRoomCode + "</strong>（" + roleText + "）</div>" +
-      "<div>玩家人數：" + countText + "｜遊戲模式：" + modeText + "</div>";
+      "<div>Room Code：<strong>" + activeRoomCode + "</strong>｜身份：<strong>" + myIdentityLabel + "</strong></div>" +
+      "<div>目前玩家：" + countText + "｜遊戲模式：" + modeText + "</div>";
 
     var banner = $("mpRoomStartedBanner");
     if (isQuestionReady) {
@@ -1150,6 +1252,8 @@
     isRoomHost = false;
     activeRoomStatus = "";
     mpCurrentScreen = "";
+    mpMyPlayerId = "";
+    mpLatestPlayers = [];
     mpSyncedGuesses = [];
     mpLastRenderedGuessKey = "";
     mpLastScrolledGuessCount = 0;
@@ -1183,9 +1287,11 @@
     var countNum = parseInt(selectedPlayerCount, 10) || 2;
     if (countNum < 2) countNum = 2;
     if (countNum > 8) countNum = 8;
-    var playersToSave = buildInitialPlayersList(countNum);
+    var hostPlayerId = generateMpPlayerId();
+    var playersToSave = buildInitialPlayersList(hostPlayerId);
+    var hostNameToSave = playersToSave[0].name;
     var setterToSave = modeToSave === "player"
-      ? (selectedSetter || playersToSave[0].name)
+      ? (selectedSetter || hostNameToSave)
       : null;
     var roomCode = generateRoomCode();
 
@@ -1210,6 +1316,15 @@
         showRoomStatus("Supabase 連線失敗：" + (res.error.message || "未能建立房間紀錄"), "", true);
       } else {
         var createdCode = (res.data && res.data.room_code) ? res.data.room_code : roomCode;
+        mpMyPlayerId = hostPlayerId;
+        currentPlayerName = hostNameToSave;
+        isRoomHost = true;
+        saveMpPlayerIdentity(createdCode, {
+          playerId: hostPlayerId,
+          roomCode: createdCode,
+          isHost: true,
+          name: hostNameToSave
+        });
         showRoomStatus("房間建立成功", createdCode, false);
         startRoomPolling(createdCode, true, res.data);
       }
@@ -1261,43 +1376,85 @@
     }
 
     var client = supabaseClient || initSupabaseClient();
-    if (!client || typeof client.from !== "function") {
+    if (!client || typeof client.rpc !== "function") {
       showJoinRoomResult("Supabase 連線失敗：未能初始化 Supabase client。", true);
       return;
     }
 
+    var savedIdentity = loadMpPlayerIdentity(code);
+    var playerIdToUse = (savedIdentity && savedIdentity.playerId)
+      ? savedIdentity.playerId
+      : generateMpPlayerId();
+
     btn.disabled = true;
     try {
-      var res = await client
-        .from("rooms")
-        .select("id, room_code, mode, player_count, players, setter_name, secret_equation, status, guesses")
-        .eq("room_code", code)
-        .maybeSingle();
+      var res = await client.rpc("join_room_atomic", {
+        p_room_code: code,
+        p_player_id: playerIdToUse
+      });
 
       if (res.error) {
-        showJoinRoomResult("查詢房間時發生錯誤：" + (res.error.message || "連線失敗"), true);
+        showJoinRoomResult("加入房間時發生錯誤：" + (res.error.message || "連線失敗"), true);
         return;
       }
 
-      if (!res.data) {
-        showJoinRoomResult("找不到此房間", true);
+      var payload = res.data;
+      if (!payload || payload.success !== true) {
+        var reason = (payload && payload.reason) ? String(payload.reason) : "";
+        if (reason === "ROOM_NOT_FOUND") {
+          showJoinRoomResult("找不到此房間", true);
+        } else if (reason === "ROOM_FULL") {
+          showJoinRoomResult("房間已滿", true);
+        } else if (reason === "INVALID_INPUT") {
+          showJoinRoomResult("請輸入有效的 Room Code。", true);
+        } else {
+          showJoinRoomResult("加入房間失敗，請稍後再試。", true);
+        }
         return;
       }
 
-      var room = res.data;
-      var joinedCode = room.room_code || code;
+      var activeRoomData = (payload.room && typeof payload.room === "object")
+        ? Object.assign({}, payload.room)
+        : {};
+      var joinedCode = String(activeRoomData.room_code || code).trim().toUpperCase();
+      var finalPlayers = Array.isArray(payload.players)
+        ? payload.players
+        : (Array.isArray(activeRoomData.players) ? activeRoomData.players : []);
+      var maxCap = parseInt(payload.player_count || activeRoomData.player_count, 10) || 2;
+      var resolvedPlayerId = String(payload.playerId || playerIdToUse);
+      var resolvedSlot = parseInt(payload.slot, 10) || 1;
+      var resolvedName = String(payload.name || getDefaultSlotPlayerName(resolvedSlot));
+      var isHostForDevice = !!payload.isHost;
+
+      activeRoomData.room_code = joinedCode;
+      activeRoomData.players = finalPlayers;
+      activeRoomData.player_count = maxCap;
+
+      mpMyPlayerId = resolvedPlayerId;
+      currentPlayerName = resolvedName;
+      isRoomHost = isHostForDevice;
+      mpLatestPlayers = finalPlayers;
+
+      saveMpPlayerIdentity(joinedCode, {
+        playerId: resolvedPlayerId,
+        roomCode: joinedCode,
+        isHost: isHostForDevice,
+        name: resolvedName
+      });
+
       showJoinRoomResult(
         "<div><strong>成功加入房間</strong></div>" +
         "<div>Room Code：" + joinedCode + "</div>" +
-        "<div>玩家人數：" + (room.player_count || "-") + " 位</div>" +
-        "<div>遊戲模式：" + formatRoomModeLabel(room.mode) + "</div>" +
-        "<div>目前狀態：" + (room.status || "-") + "</div>",
+        "<div>身份：" + resolvedName + "</div>" +
+        "<div>目前玩家：" + finalPlayers.length + " / " + maxCap + "</div>" +
+        "<div>遊戲模式：" + formatRoomModeLabel(activeRoomData.mode) + "</div>" +
+        "<div>目前狀態：" + (activeRoomData.status || "-") + "</div>",
         false
       );
-      startRoomPolling(joinedCode, false, room);
+      startRoomPolling(joinedCode, isHostForDevice, activeRoomData);
     } catch (err) {
       var errMsg = (err && err.message) ? err.message : "連線發生錯誤";
-      showJoinRoomResult("查詢房間時發生錯誤：" + errMsg, true);
+      showJoinRoomResult("加入房間時發生錯誤：" + errMsg, true);
     } finally {
       btn.disabled = false;
     }
@@ -1956,7 +2113,7 @@
 
     if (activeRoomCode && mpCurrentScreen === "mp_guessing") {
       appendMpDebugLog("DEBUG: syncing guess...");
-      var playerLabel = getCurrentMpPlayerName({ setter_name: selectedSetter });
+      var playerLabel = getCurrentMpPlayerName({ setter_name: selectedSetter, players: mpLatestPlayers });
       syncMultiplayerGuessToRoom(playerLabel, guessCount, text, colors);
     }
 
