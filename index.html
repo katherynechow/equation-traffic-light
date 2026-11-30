@@ -1359,45 +1359,87 @@
     }
   }
 
-  function leaveMultiplayerRoomSync() {
+  async function leaveMultiplayerRoomSync() {
     stopRoomPolling();
-    clearMpActiveRoomCode();
-    activeRoomId = "";
-    activeRoomCode = "";
-    isRoomHost = false;
-    activeRoomStatus = "";
-    mpCurrentScreen = "";
-    currentPlayerName = "";
-    mpMyPlayerId = "";
-    mpLatestPlayers = [];
-    mpSyncedGuesses = [];
-    mpLastRenderedGuessKey = "";
-    mpLastScrolledGuessCount = 0;
-    mpGuessSubmitting = false;
-    toggleJoinRoomBox(false);
-    toggleCreateRoomBox(false);
-    $("roomStatusBox").innerHTML = "";
-    $("roomStatusBox").className = "room-status-box hidden";
-    $("modeMsg").textContent = "";
-    $("mpRoomSyncPanel").classList.add("hidden");
-    $("mpRoomStatusBadge").textContent = "狀態：Waiting";
-    $("mpRoomStatusBadge").className = "mp-status-badge";
-    $("mpRoomMetaText").innerHTML = "";
-    $("mpRoomStartedBanner").textContent = "🟢 遊戲開始";
-    $("mpRoomStartedBanner").classList.add("hidden");
-    $("mpHostStartBtn").classList.add("hidden");
-    $("mpHostStartBtn").disabled = false;
-    $("mpHostStartBtn").textContent = "開始遊戲";
-    if ($("mpDebugBox")) $("mpDebugBox").classList.add("hidden");
-    $("mpGuessFeed").classList.add("hidden");
-    $("mpGuessFeedList").innerHTML = "";
-    if ($("mpReadyGuessFeed")) $("mpReadyGuessFeed").classList.add("hidden");
-    if ($("mpReadyGuessFeedList")) $("mpReadyGuessFeedList").innerHTML = "";
-    $("winPanel").textContent = "";
-    $("winPanel").className = "panel hidden";
-    $("randomBtn").classList.remove("hidden");
-    $("backSetterBtn").textContent = "返回選擇出題玩家";
-    syncBoardVisibilityForMode();
+
+    var currentRoomCode = String(activeRoomCode || "").trim().toUpperCase();
+    var savedIdentity = currentRoomCode ? loadMpPlayerIdentity(currentRoomCode) : null;
+    var currentPlayerId = String(mpMyPlayerId || (savedIdentity && savedIdentity.playerId) || "").trim();
+
+    var leaveBtn = $("mpLeaveRoomBtn");
+    if (leaveBtn) leaveBtn.disabled = true;
+
+    try {
+      if (currentRoomCode && currentPlayerId) {
+        var client = supabaseClient || initSupabaseClient();
+        if (client && typeof client.rpc === "function") {
+          appendMpDebugLog("DEBUG: leave_room_atomic START");
+          var leaveRes = await client.rpc("leave_room_atomic", {
+            p_room_code: currentRoomCode,
+            p_player_id: currentPlayerId
+          });
+          if (leaveRes && leaveRes.error) {
+            appendMpDebugLog(
+              "DEBUG: leave_room_atomic ERROR = " + (leaveRes.error.message || JSON.stringify(leaveRes.error)),
+              true
+            );
+          } else if (!leaveRes || !leaveRes.data || leaveRes.data.success !== true) {
+            var leaveReason = (leaveRes && leaveRes.data && leaveRes.data.reason)
+              ? String(leaveRes.data.reason)
+              : "UNKNOWN";
+            appendMpDebugLog("DEBUG: leave_room_atomic REJECTED = " + leaveReason, true);
+          } else {
+            appendMpDebugLog("DEBUG: leave_room_atomic SUCCESS");
+          }
+        } else {
+          appendMpDebugLog("DEBUG: leave_room_atomic ERROR = missing supabaseClient", true);
+        }
+      }
+    } catch (err) {
+      appendMpDebugLog(
+        "DEBUG: leave_room_atomic EXCEPTION = " + (err && err.message ? err.message : String(err)),
+        true
+      );
+    } finally {
+      if (leaveBtn) leaveBtn.disabled = false;
+      clearMpActiveRoomCode();
+      activeRoomId = "";
+      activeRoomCode = "";
+      isRoomHost = false;
+      activeRoomStatus = "";
+      mpCurrentScreen = "";
+      currentPlayerName = "";
+      mpMyPlayerId = "";
+      mpLatestPlayers = [];
+      mpSyncedGuesses = [];
+      mpLastRenderedGuessKey = "";
+      mpLastScrolledGuessCount = 0;
+      mpGuessSubmitting = false;
+      toggleJoinRoomBox(false);
+      toggleCreateRoomBox(false);
+      $("roomStatusBox").innerHTML = "";
+      $("roomStatusBox").className = "room-status-box hidden";
+      $("modeMsg").textContent = "";
+      $("mpRoomSyncPanel").classList.add("hidden");
+      $("mpRoomStatusBadge").textContent = "狀態：Waiting";
+      $("mpRoomStatusBadge").className = "mp-status-badge";
+      $("mpRoomMetaText").innerHTML = "";
+      $("mpRoomStartedBanner").textContent = "🟢 遊戲開始";
+      $("mpRoomStartedBanner").classList.add("hidden");
+      $("mpHostStartBtn").classList.add("hidden");
+      $("mpHostStartBtn").disabled = false;
+      $("mpHostStartBtn").textContent = "開始遊戲";
+      if ($("mpDebugBox")) $("mpDebugBox").classList.add("hidden");
+      $("mpGuessFeed").classList.add("hidden");
+      $("mpGuessFeedList").innerHTML = "";
+      if ($("mpReadyGuessFeed")) $("mpReadyGuessFeed").classList.add("hidden");
+      if ($("mpReadyGuessFeedList")) $("mpReadyGuessFeedList").innerHTML = "";
+      $("winPanel").textContent = "";
+      $("winPanel").className = "panel hidden";
+      $("randomBtn").classList.remove("hidden");
+      $("backSetterBtn").textContent = "返回選擇出題玩家";
+      syncBoardVisibilityForMode();
+    }
   }
 
   function toggleCreateRoomBox(show) {
