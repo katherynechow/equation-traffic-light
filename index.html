@@ -631,16 +631,36 @@
     return clean ? ("mp_player_" + clean) : "";
   }
 
+  var MP_ACTIVE_ROOM_STORAGE_KEY = "mp_active_room_code";
+
+  function loadMpActiveRoomCode() {
+    try {
+      return String(window.localStorage.getItem(MP_ACTIVE_ROOM_STORAGE_KEY) || "").trim().toUpperCase();
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function clearMpActiveRoomCode() {
+    try {
+      window.localStorage.removeItem(MP_ACTIVE_ROOM_STORAGE_KEY);
+    } catch (e) {}
+  }
+
   function saveMpPlayerIdentity(code, identityObj) {
     var key = getMpStorageKey(code);
     if (!key || !identityObj) return;
+    var cleanCode = String(code || "").trim().toUpperCase();
     try {
       window.localStorage.setItem(key, JSON.stringify({
         playerId: String(identityObj.playerId || ""),
-        roomCode: String(code || "").trim().toUpperCase(),
+        roomCode: cleanCode,
         isHost: !!identityObj.isHost,
         name: String(identityObj.name || "")
       }));
+      if (cleanCode) {
+        window.localStorage.setItem(MP_ACTIVE_ROOM_STORAGE_KEY, cleanCode);
+      }
     } catch (e) {}
   }
 
@@ -1341,6 +1361,7 @@
 
   function leaveMultiplayerRoomSync() {
     stopRoomPolling();
+    clearMpActiveRoomCode();
     activeRoomId = "";
     activeRoomCode = "";
     isRoomHost = false;
@@ -2369,9 +2390,76 @@
     showModeSelection();
   };
 
+  async function restoreMultiplayerSessionOnLoad() {
+    var savedCode = loadMpActiveRoomCode();
+    if (!savedCode) return;
+
+    var savedIdentity = loadMpPlayerIdentity(savedCode);
+    if (!savedIdentity || !savedIdentity.playerId) {
+      clearMpActiveRoomCode();
+      return;
+    }
+
+    var client = supabaseClient || initSupabaseClient();
+    if (!client || typeof client.from !== "function") return;
+
+    var selectCols = savedIdentity.isHost
+      ? "id, room_code, mode, player_count, players, setter_name, secret_equation, status, guesses"
+      : "id, room_code, mode, player_count, players, setter_name, status, guesses";
+
+    try {
+      var res = await client
+        .from("rooms")
+        .select(selectCols)
+        .eq("room_code", savedCode)
+        .maybeSingle();
+
+      if (res.error) {
+        console.error("[MP Restore] 查詢房間失敗：", res.error.message || res.error);
+        return;
+      }
+
+      if (!res.data) {
+        clearMpActiveRoomCode();
+        return;
+      }
+
+      var roomData = res.data;
+      var roomPlayers = Array.isArray(roomData.players) ? roomData.players : [];
+      var matchedPlayer = null;
+      for (var i = 0; i < roomPlayers.length; i++) {
+        if (roomPlayers[i] && roomPlayers[i].playerId === savedIdentity.playerId) {
+          matchedPlayer = roomPlayers[i];
+          break;
+        }
+      }
+
+      if (!matchedPlayer) {
+        clearMpActiveRoomCode();
+        return;
+      }
+
+      var restoredCode = String(roomData.room_code || savedCode).trim().toUpperCase();
+      var restoredIsHost = !!matchedPlayer.isHost;
+      var restoredName = String(matchedPlayer.name || savedIdentity.name || "");
+
+      activeRoomId = roomData.id ? String(roomData.id) : "";
+      activeRoomCode = restoredCode;
+      mpMyPlayerId = String(matchedPlayer.playerId);
+      currentPlayerName = restoredName;
+      isRoomHost = restoredIsHost;
+      mpLatestPlayers = roomPlayers;
+
+      startRoomPolling(restoredCode, restoredIsHost, roomData);
+    } catch (err) {
+      console.error("[MP Restore] 恢復房間例外：", err && err.message ? err.message : err);
+    }
+  }
+
   // 初始畫面：初始化 Supabase 並喺 console 測試連線，同時保留所有單機畫面與功能
   testSupabaseConnection();
   setActive(null);
+  restoreMultiplayerSessionOnLoad();
 </script>
 </body>
 </html>
