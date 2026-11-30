@@ -1144,6 +1144,20 @@
         if (mpCurrentScreen !== "mp_setting") {
           showMultiplayerSetupForSetter(roomData);
         }
+        var setupMsgEl = $("setupMsg");
+        if (setupMsgEl && mpCurrentScreen === "mp_setting") {
+          if (joinedPlayerCount < maxPlayerCount) {
+            setupMsgEl.innerHTML =
+              "⚠️ 其他玩家已離開房間，目前玩家：" + joinedPlayerCount + " / " + maxPlayerCount +
+              "<br>等待其他玩家加入……";
+            setupMsgEl.className = "message error";
+            setupMsgEl.setAttribute("data-mp-wait-warning", "1");
+          } else if (setupMsgEl.getAttribute("data-mp-wait-warning") === "1") {
+            setupMsgEl.textContent = "";
+            setupMsgEl.className = "message";
+            setupMsgEl.removeAttribute("data-mp-wait-warning");
+          }
+        }
       } else {
         console.log("[MP Sync] rendering waiting-for-setter screen");
         if (mpCurrentScreen !== "mp_waiting_question") {
