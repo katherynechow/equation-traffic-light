@@ -477,6 +477,11 @@
     </div>
     <h2>等待出題</h2>
     <p id="mpWaitSetterDesc">出題玩家正在設定 9 格方程式答案，請稍候...</p>
+    <div id="mpWaitPlayersBox" class="mp-players-box hidden" aria-live="polite">
+      <div id="mpWaitPlayersTitle" class="mp-players-title">👥 目前玩家 0 / 0</div>
+      <ul id="mpWaitPlayersList" class="mp-players-list"></ul>
+      <div id="mpWaitPlayerLeaveNotice" class="mp-player-leave-notice hidden"></div>
+    </div>
     <div class="buttons">
       <button type="button" id="mpWaitLeaveBtn" class="alt">返回模式選擇</button>
     </div>
@@ -1043,11 +1048,13 @@
   function renderMultiplayerPlayersStatus(playersList, maxPlayerCount, leaveNoticeText) {
     var gameBox = $("mpGamePlayersBox");
     var readyBox = $("mpReadyPlayersBox");
+    var waitBox = $("mpWaitPlayersBox");
     var isMpActive = !!activeRoomCode;
 
     if (!isMpActive) {
       if (gameBox) gameBox.classList.add("hidden");
       if (readyBox) readyBox.classList.add("hidden");
+      if (waitBox) waitBox.classList.add("hidden");
       return;
     }
 
@@ -1068,6 +1075,12 @@
         title: $("mpReadyPlayersTitle"),
         listEl: $("mpReadyPlayersList"),
         notice: $("mpReadyPlayerLeaveNotice")
+      },
+      {
+        box: waitBox,
+        title: $("mpWaitPlayersTitle"),
+        listEl: $("mpWaitPlayersList"),
+        notice: $("mpWaitPlayerLeaveNotice")
       }
     ];
 
