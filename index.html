@@ -1113,19 +1113,18 @@
         }
       }
       if (!hasHostInRoom) {
-        console.log("[MP Sync] host left room, returning to mode selection");
+        console.log("[MP Sync] host left room, locking game until user leaves");
         stopRoomPolling();
+        clearMpActiveRoomCode();
         clearInterval(timerId);
         gameOver = true;
+        activeRoomStatus = "finished";
+        mpCurrentScreen = "";
         guessCells.disable(true);
         $("guessBtn").disabled = true;
-        panel.classList.add("hidden");
+        $("newBtn").textContent = "返回模式選擇";
         $("winPanel").textContent = "⚠️ 房主已退出房間，遊戲已結束。";
         $("winPanel").className = "panel room-status-box error";
-        setTimeout(function () {
-          leaveMultiplayerRoomSync();
-          showModeSelection();
-        }, 2000);
         return;
       }
     }
@@ -1478,6 +1477,7 @@
       $("winPanel").className = "panel hidden";
       $("randomBtn").classList.remove("hidden");
       $("backSetterBtn").textContent = "返回選擇出題玩家";
+      $("newBtn").textContent = "新遊戲";
       syncBoardVisibilityForMode();
     }
   }
