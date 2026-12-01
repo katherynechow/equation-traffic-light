@@ -178,6 +178,21 @@
   .mp-guess-item .cell.yellow { background: var(--yellow); color: #1c2530; }
   .mp-guess-item .cell.red { background: var(--red); }
 
+  /* 多人 Gameplay 目前玩家狀態區塊 */
+  .mp-players-box {
+    margin: 10px 0 12px; padding: 10px 12px; border-radius: 8px;
+    background: #f8fafc; border: 1px solid var(--line);
+  }
+  .mp-players-title { font-size: 0.92rem; font-weight: bold; margin-bottom: 6px; color: var(--ink); }
+  .mp-players-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .mp-player-chip {
+    display: inline-block; padding: 3px 10px; border-radius: 999px;
+    background: #fff; border: 1px solid var(--line); font-size: 0.88rem; font-weight: bold; color: var(--ink);
+  }
+  .mp-player-leave-notice {
+    margin-top: 8px; font-size: 0.88rem; font-weight: bold; color: var(--red);
+  }
+
   /* 多人房間狀態同步面板 */
   .mp-room-panel {
     margin-top: 14px; padding: 16px; border-radius: 10px;
@@ -475,6 +490,11 @@
     </div>
     <h2>✅ 出題已完成</h2>
     <p id="mpQuestionReadyDesc">出題玩家已完成設定方程式，已進入「出題已完成（question_ready）」狀態，準備進入下一步。</p>
+    <div id="mpReadyPlayersBox" class="mp-players-box hidden" aria-live="polite">
+      <div id="mpReadyPlayersTitle" class="mp-players-title">👥 目前玩家 0 / 0</div>
+      <ul id="mpReadyPlayersList" class="mp-players-list"></ul>
+      <div id="mpReadyPlayerLeaveNotice" class="mp-player-leave-notice hidden"></div>
+    </div>
     <div id="mpReadyGuessFeed" class="mp-guess-feed hidden">
       <div class="mp-guess-feed-title">多人猜測同步紀錄</div>
       <div id="mpReadyGuessFeedList"></div>
@@ -505,6 +525,11 @@
     </div>
     <h2>估答案</h2>
     <p>時間 <span id="timer">00:00</span> &nbsp; 猜測次數 <strong id="count">0</strong></p>
+    <div id="mpGamePlayersBox" class="mp-players-box hidden" aria-live="polite">
+      <div id="mpGamePlayersTitle" class="mp-players-title">👥 目前玩家 0 / 0</div>
+      <ul id="mpGamePlayersList" class="mp-players-list"></ul>
+      <div id="mpGamePlayerLeaveNotice" class="mp-player-leave-notice hidden"></div>
+    </div>
     <div class="boxes" id="guessBoxes"></div>
     <div class="buttons">
       <button id="guessBtn" disabled>提交</button>
@@ -616,6 +641,8 @@
   var currentPlayerName = "";
   var mpMyPlayerId = "";
   var mpLatestPlayers = [];
+  var mpLastLeftNotice = "";
+  var mpLastLeftGuests = [];
 
   function generateMpPlayerId() {
     try {
@@ -1013,6 +1040,65 @@
     boardEl.style.display = isMultiplayer ? "none" : "";
   }
 
+  function renderMultiplayerPlayersStatus(playersList, maxPlayerCount, leaveNoticeText) {
+    var gameBox = $("mpGamePlayersBox");
+    var readyBox = $("mpReadyPlayersBox");
+    var isMpActive = !!activeRoomCode;
+
+    if (!isMpActive) {
+      if (gameBox) gameBox.classList.add("hidden");
+      if (readyBox) readyBox.classList.add("hidden");
+      return;
+    }
+
+    var list = Array.isArray(playersList) ? playersList : [];
+    var cap = parseInt(maxPlayerCount, 10) || list.length || 2;
+    var titleText = "👥 目前玩家 " + list.length + " / " + cap;
+    var noticeStr = String(leaveNoticeText || "").trim();
+
+    var targets = [
+      {
+        box: gameBox,
+        title: $("mpGamePlayersTitle"),
+        listEl: $("mpGamePlayersList"),
+        notice: $("mpGamePlayerLeaveNotice")
+      },
+      {
+        box: readyBox,
+        title: $("mpReadyPlayersTitle"),
+        listEl: $("mpReadyPlayersList"),
+        notice: $("mpReadyPlayerLeaveNotice")
+      }
+    ];
+
+    for (var t = 0; t < targets.length; t++) {
+      var tgt = targets[t];
+      if (!tgt.box) continue;
+      tgt.box.classList.remove("hidden");
+      if (tgt.title) tgt.title.textContent = titleText;
+      if (tgt.listEl) {
+        tgt.listEl.innerHTML = "";
+        for (var i = 0; i < list.length; i++) {
+          var p = list[i];
+          if (!p) continue;
+          var li = document.createElement("li");
+          li.className = "mp-player-chip";
+          li.textContent = String(p.name || getDefaultSlotPlayerName(p.slot || (i + 1)));
+          tgt.listEl.appendChild(li);
+        }
+      }
+      if (tgt.notice) {
+        if (noticeStr) {
+          tgt.notice.textContent = noticeStr;
+          tgt.notice.classList.remove("hidden");
+        } else {
+          tgt.notice.textContent = "";
+          tgt.notice.classList.add("hidden");
+        }
+      }
+    }
+  }
+
   function renderSyncedRoomState(roomData) {
     var panel = $("mpRoomSyncPanel");
     var debugBox = $("mpDebugBox");
@@ -1071,6 +1157,7 @@
     }
     badge.className = isStarted ? "mp-status-badge playing" : "mp-status-badge";
 
+    var prevPlayersList = Array.isArray(mpLatestPlayers) ? mpLatestPlayers.slice() : [];
     var playersList = (roomData && Array.isArray(roomData.players)) ? roomData.players : mpLatestPlayers;
     if (roomData && Array.isArray(roomData.players)) {
       mpLatestPlayers = roomData.players;
@@ -1219,6 +1306,67 @@
       $("winPanel").textContent = "遊戲已結束！" + winnerName + " 已猜中答案！";
       $("winPanel").className = "panel win";
     }
+
+    if (!mpLastLeftNotice) {
+      mpLastLeftGuests = [];
+    }
+    if (roomData && Array.isArray(roomData.players)) {
+      var currentIds = {};
+      var currentNames = {};
+      for (var cIdx = 0; cIdx < playersList.length; cIdx++) {
+        if (playersList[cIdx]) {
+          if (playersList[cIdx].playerId) {
+            currentIds[playersList[cIdx].playerId] = true;
+          }
+          var curName = String(playersList[cIdx].name || getDefaultSlotPlayerName(playersList[cIdx].slot || (cIdx + 1)));
+          if (curName) {
+            currentNames[curName] = true;
+          }
+        }
+      }
+
+      if (mpLastLeftGuests.length > 0) {
+        var remainingLeftGuests = [];
+        for (var rIdx = 0; rIdx < mpLastLeftGuests.length; rIdx++) {
+          var lg = mpLastLeftGuests[rIdx];
+          if (lg && !currentIds[lg.playerId] && !currentNames[lg.name]) {
+            remainingLeftGuests.push(lg);
+          }
+        }
+        mpLastLeftGuests = remainingLeftGuests;
+      }
+
+      if (prevPlayersList.length > 0) {
+        for (var oIdx = 0; oIdx < prevPlayersList.length; oIdx++) {
+          var prevP = prevPlayersList[oIdx];
+          if (prevP && prevP.playerId && prevP.isHost !== true && !currentIds[prevP.playerId]) {
+            var leftName = String(prevP.name || getDefaultSlotPlayerName(prevP.slot || (oIdx + 1)));
+            var alreadyTracked = false;
+            for (var tIdx = 0; tIdx < mpLastLeftGuests.length; tIdx++) {
+              if (mpLastLeftGuests[tIdx].playerId === prevP.playerId || mpLastLeftGuests[tIdx].name === leftName) {
+                alreadyTracked = true;
+                break;
+              }
+            }
+            if (!alreadyTracked) {
+              mpLastLeftGuests.push({ playerId: prevP.playerId, name: leftName });
+            }
+          }
+        }
+      }
+
+      if (mpLastLeftGuests.length > 0) {
+        var leftGuestNames = [];
+        for (var nIdx = 0; nIdx < mpLastLeftGuests.length; nIdx++) {
+          leftGuestNames.push(mpLastLeftGuests[nIdx].name);
+        }
+        mpLastLeftNotice = "⚠️ " + leftGuestNames.join("、") + " 已離開房間";
+      } else {
+        mpLastLeftNotice = "";
+      }
+    }
+
+    renderMultiplayerPlayersStatus(playersList, maxPlayerCount, mpLastLeftNotice);
 
     if (roomData && Object.prototype.hasOwnProperty.call(roomData, "guesses")) {
       if (parsedGuesses.length > 0) {
@@ -1450,6 +1598,7 @@
       currentPlayerName = "";
       mpMyPlayerId = "";
       mpLatestPlayers = [];
+      mpLastLeftNotice = "";
       mpSyncedGuesses = [];
       mpLastRenderedGuessKey = "";
       mpLastScrolledGuessCount = 0;
@@ -1473,6 +1622,7 @@
       $("mpGuessFeedList").innerHTML = "";
       if ($("mpReadyGuessFeed")) $("mpReadyGuessFeed").classList.add("hidden");
       if ($("mpReadyGuessFeedList")) $("mpReadyGuessFeedList").innerHTML = "";
+      renderMultiplayerPlayersStatus([], 0, "");
       $("winPanel").textContent = "";
       $("winPanel").className = "panel hidden";
       $("randomBtn").classList.remove("hidden");
@@ -2168,6 +2318,7 @@
     }
 
     $("gamePanel").classList.remove("hidden");
+    if ($("mpGamePlayersBox")) $("mpGamePlayersBox").classList.add("hidden");
     syncBoardVisibilityForMode();
     setActive(guessCells);
     guessCells.clear();
