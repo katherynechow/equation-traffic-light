@@ -1831,10 +1831,7 @@
       showJoinRoomResult(
         "<div><strong>成功加入房間</strong></div>" +
         "<div>Room Code：" + joinedCode + "</div>" +
-        "<div>身份：" + resolvedName + "</div>" +
-        "<div>目前玩家：" + finalPlayers.length + " / " + maxCap + "</div>" +
-        "<div>遊戲模式：" + formatRoomModeLabel(activeRoomData.mode) + "</div>" +
-        "<div>目前狀態：" + (activeRoomData.status || "-") + "</div>",
+        "<div>身份：" + resolvedName + "</div>",
         false
       );
       startRoomPolling(joinedCode, isHostForDevice, activeRoomData);
