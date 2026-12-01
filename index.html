@@ -1104,6 +1104,23 @@
       currentPlayerName = savedIdObj.name;
     }
 
+    if (!isRoomHost && roomData && Array.isArray(roomData.players)) {
+      var hasHostInRoom = false;
+      for (var hIdx = 0; hIdx < playersList.length; hIdx++) {
+        if (playersList[hIdx] && playersList[hIdx].isHost === true) {
+          hasHostInRoom = true;
+          break;
+        }
+      }
+      if (!hasHostInRoom) {
+        console.log("[MP Sync] host left room, returning to mode selection");
+        panel.classList.add("hidden");
+        leaveMultiplayerRoomSync();
+        showModeSelection();
+        return;
+      }
+    }
+
     var myIdentityLabel = currentPlayerName || (savedIdObj && savedIdObj.name) || (isRoomHost ? (roomSetterName || "玩家 A") : "未識別");
     var maxPlayerCount = (roomData && roomData.player_count) ? parseInt(roomData.player_count, 10) : (parseInt(selectedPlayerCount, 10) || 2);
     var joinedPlayerCount = Array.isArray(playersList) ? playersList.length : 0;
