@@ -1276,7 +1276,7 @@
     var hostBtn = $("mpHostStartBtn");
     if (isRoomHost) {
       hostBtn.classList.remove("hidden");
-      hostBtn.disabled = isStarted;
+      hostBtn.disabled = isStarted || joinedPlayerCount < maxPlayerCount;
       hostBtn.textContent = isFinished ? "遊戲已結束" : (isStarted ? "遊戲已開始" : "開始遊戲");
     } else {
       hostBtn.classList.add("hidden");
@@ -1292,9 +1292,8 @@
         var setupMsgEl = $("setupMsg");
         if (setupMsgEl && mpCurrentScreen === "mp_setting") {
           if (joinedPlayerCount < maxPlayerCount) {
-            setupMsgEl.innerHTML =
-              "⚠️ 其他玩家已離開房間，目前玩家：" + joinedPlayerCount + " / " + maxPlayerCount +
-              "<br>等待其他玩家加入……";
+            setupMsgEl.textContent =
+              "⚠️ 等待其他玩家加入，目前玩家：" + joinedPlayerCount + " / " + maxPlayerCount;
             setupMsgEl.className = "message error";
             setupMsgEl.setAttribute("data-mp-wait-warning", "1");
           } else if (setupMsgEl.getAttribute("data-mp-wait-warning") === "1") {
