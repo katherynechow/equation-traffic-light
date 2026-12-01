@@ -334,6 +334,8 @@
         <option value="7">7 位玩家</option>
         <option value="8">8 位玩家</option>
       </select>
+      <label for="createRoomHostNameInput" style="margin-top: 10px;">房主玩家名稱</label>
+      <input type="text" id="createRoomHostNameInput" class="join-room-input" maxlength="12" placeholder="例如：Kath" style="letter-spacing: 0; text-transform: none; font-family: inherit;">
       <div class="buttons">
         <button type="button" id="confirmCreateRoomBtn">確認建立房間</button>
         <button type="button" id="cancelCreateRoomBtn" class="alt">取消</button>
@@ -799,10 +801,13 @@
     }
   }
 
-  function buildInitialPlayersList(hostPlayerId) {
-    var hostName = (playerNames[0] && playerNames[0].trim())
-      ? playerNames[0].trim().slice(0, 12)
-      : getDefaultSlotPlayerName(1);
+  function buildInitialPlayersList(hostPlayerId, customHostName) {
+    var trimmedCustom = String(customHostName || "").trim().slice(0, 12);
+    var hostName = trimmedCustom
+      ? trimmedCustom
+      : ((playerNames[0] && playerNames[0].trim())
+          ? playerNames[0].trim().slice(0, 12)
+          : getDefaultSlotPlayerName(1));
     return [
       {
         playerId: hostPlayerId,
@@ -1672,6 +1677,7 @@
       box.classList.remove("hidden");
     } else {
       box.classList.add("hidden");
+      if ($("createRoomHostNameInput")) $("createRoomHostNameInput").value = "";
     }
   }
 
@@ -1690,6 +1696,17 @@
       return;
     }
 
+    var hostNameInput = $("createRoomHostNameInput");
+    var hostDisplayName = hostNameInput ? String(hostNameInput.value || "").trim() : "";
+    if (!hostDisplayName) {
+      showRoomStatus("請輸入房主玩家名稱（1–12 個字）。", "", true);
+      if (hostNameInput) hostNameInput.focus();
+      return;
+    }
+    if (hostDisplayName.length > 12) {
+      hostDisplayName = hostDisplayName.slice(0, 12);
+    }
+
     var modeToSave = selectedMode || "player";
     var maxSelect = $("createRoomMaxPlayersSelect");
     var rawCount = (maxSelect && maxSelect.value) ? maxSelect.value : selectedPlayerCount;
@@ -1699,10 +1716,10 @@
     selectedPlayerCount = String(countNum);
 
     var hostPlayerId = generateMpPlayerId();
-    var playersToSave = buildInitialPlayersList(hostPlayerId);
+    var playersToSave = buildInitialPlayersList(hostPlayerId, hostDisplayName);
     var hostNameToSave = playersToSave[0].name;
     var setterToSave = modeToSave === "player"
-      ? (selectedSetter || hostNameToSave)
+      ? ((!selectedSetter || selectedSetter === getDefaultSlotPlayerName(1)) ? hostNameToSave : selectedSetter)
       : null;
     var roomCode = generateRoomCode();
 
