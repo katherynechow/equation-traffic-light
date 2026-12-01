@@ -513,6 +513,11 @@
   <section class="panel hidden" id="setupPanel">
     <h2 id="setupTitle">設定答案</h2>
     <p id="setupDesc">請出題玩家用下面嘅按鈕，喺 9 個格入面逐格填一個字（可用 0 至 9 及 + - * / ^ =），建立一條成立嘅 9 字符方程式，完成後按「完成出題」。</p>
+    <div id="mpSetupPlayersBox" class="mp-players-box hidden" aria-live="polite">
+      <div id="mpSetupPlayersTitle" class="mp-players-title">👥 目前玩家 0 / 0</div>
+      <ul id="mpSetupPlayersList" class="mp-players-list"></ul>
+      <div id="mpSetupPlayerLeaveNotice" class="mp-player-leave-notice hidden"></div>
+    </div>
     <div class="boxes" id="secretBoxes"></div>
     <div class="buttons">
       <button id="startBtn" disabled>完成出題</button>
@@ -1049,12 +1054,14 @@
     var gameBox = $("mpGamePlayersBox");
     var readyBox = $("mpReadyPlayersBox");
     var waitBox = $("mpWaitPlayersBox");
+    var setupBox = $("mpSetupPlayersBox");
     var isMpActive = !!activeRoomCode;
 
     if (!isMpActive) {
       if (gameBox) gameBox.classList.add("hidden");
       if (readyBox) readyBox.classList.add("hidden");
       if (waitBox) waitBox.classList.add("hidden");
+      if (setupBox) setupBox.classList.add("hidden");
       return;
     }
 
@@ -1081,6 +1088,12 @@
         title: $("mpWaitPlayersTitle"),
         listEl: $("mpWaitPlayersList"),
         notice: $("mpWaitPlayerLeaveNotice")
+      },
+      {
+        box: setupBox,
+        title: $("mpSetupPlayersTitle"),
+        listEl: $("mpSetupPlayersList"),
+        notice: $("mpSetupPlayerLeaveNotice")
       }
     ];
 
@@ -2219,6 +2232,7 @@
     $("setupTitle").textContent = "設定答案 — " + setterLabel;
     $("setupDesc").textContent = "請 " + setterLabel + " 用下面嘅按鈕，喺 9 個格入面逐格填一個字（可用 0 至 9 及 + - * / ^ =），建立一條成立嘅 9 字符方程式，完成後按「完成出題」。";
     $("setupPanel").classList.remove("hidden");
+    if ($("mpSetupPlayersBox")) $("mpSetupPlayersBox").classList.add("hidden");
     setActive(secretCells);
     secretCells.clear();
     secretCells.disable(false);
