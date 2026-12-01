@@ -1114,9 +1114,18 @@
       }
       if (!hasHostInRoom) {
         console.log("[MP Sync] host left room, returning to mode selection");
+        stopRoomPolling();
+        clearInterval(timerId);
+        gameOver = true;
+        guessCells.disable(true);
+        $("guessBtn").disabled = true;
         panel.classList.add("hidden");
-        leaveMultiplayerRoomSync();
-        showModeSelection();
+        $("winPanel").textContent = "⚠️ 房主已退出房間，遊戲已結束。";
+        $("winPanel").className = "panel room-status-box error";
+        setTimeout(function () {
+          leaveMultiplayerRoomSync();
+          showModeSelection();
+        }, 2000);
         return;
       }
     }
