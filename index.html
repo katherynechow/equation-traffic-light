@@ -343,6 +343,8 @@
     <div id="joinRoomBox" class="join-room-box hidden">
       <label for="joinRoomCodeInput">輸入 Room Code</label>
       <input type="text" id="joinRoomCodeInput" class="join-room-input" maxlength="10" placeholder="例如 WJ6TVA">
+      <label for="joinPlayerNameInput" style="margin-top: 10px;">玩家名稱</label>
+      <input type="text" id="joinPlayerNameInput" class="join-room-input" maxlength="12" placeholder="例如：Kath" style="letter-spacing: 0; text-transform: none; font-family: inherit;">
       <div class="buttons">
         <button type="button" id="confirmJoinRoomBtn">確認加入</button>
         <button type="button" id="cancelJoinRoomBtn" class="alt">取消</button>
@@ -1761,6 +1763,7 @@
       resBox.classList.add("hidden");
       resBox.textContent = "";
       $("joinRoomCodeInput").value = "";
+      if ($("joinPlayerNameInput")) $("joinPlayerNameInput").value = "";
     }
   }
 
@@ -1779,12 +1782,23 @@
 
   async function joinRoomByCode() {
     var input = $("joinRoomCodeInput");
+    var nameInput = $("joinPlayerNameInput");
     var btn = $("confirmJoinRoomBtn");
     var code = (input.value || "").trim().toUpperCase();
+    var displayName = nameInput ? String(nameInput.value || "").trim() : "";
 
     if (!code) {
       showJoinRoomResult("請輸入 Room Code。", true);
       return;
+    }
+
+    if (!displayName) {
+      showJoinRoomResult("請輸入玩家名稱（1–12 個字）。", true);
+      if (nameInput) nameInput.focus();
+      return;
+    }
+    if (displayName.length > 12) {
+      displayName = displayName.slice(0, 12);
     }
 
     var client = supabaseClient || initSupabaseClient();
@@ -1800,6 +1814,29 @@
 
     btn.disabled = true;
     try {
+      // 加入前先檢查房間內現有玩家名稱，避免重複名稱（不讀取 secret_equation）
+      if (typeof client.from === "function") {
+        var checkRes = await client
+          .from("rooms")
+          .select("id, room_code, players")
+          .eq("room_code", code)
+          .maybeSingle();
+
+        if (checkRes && !checkRes.error && checkRes.data && Array.isArray(checkRes.data.players)) {
+          var existingPlayers = checkRes.data.players;
+          for (var eIdx = 0; eIdx < existingPlayers.length; eIdx++) {
+            var ep = existingPlayers[eIdx];
+            if (ep && ep.playerId !== playerIdToUse) {
+              var epName = String(ep.name || "").trim();
+              if (epName && epName === displayName) {
+                showJoinRoomResult("⚠️ 玩家名稱已被使用，請輸入另一個名稱", true);
+                return;
+              }
+            }
+          }
+        }
+      }
+
       var res = await client.rpc("join_room_atomic", {
         p_room_code: code,
         p_player_id: playerIdToUse
@@ -1834,9 +1871,32 @@
         : (Array.isArray(activeRoomData.players) ? activeRoomData.players : []);
       var maxCap = parseInt(payload.player_count || activeRoomData.player_count, 10) || 2;
       var resolvedPlayerId = String(payload.playerId || playerIdToUse);
-      var resolvedSlot = parseInt(payload.slot, 10) || 1;
-      var resolvedName = String(payload.name || getDefaultSlotPlayerName(resolvedSlot));
+      var resolvedName = displayName;
       var isHostForDevice = !!payload.isHost;
+
+      // 將玩家自訂 display name 寫入 rooms.players 對應 playerId（不修改 join_room_atomic）
+      var updatedPlayers = finalPlayers.map(function (p) {
+        if (p && p.playerId === resolvedPlayerId) {
+          return Object.assign({}, p, { name: resolvedName });
+        }
+        return p;
+      });
+      if (typeof client.from === "function") {
+        var nameUpdRes = await client
+          .from("rooms")
+          .update({ players: updatedPlayers })
+          .eq("room_code", joinedCode)
+          .select("id, room_code, mode, player_count, players, setter_name, status, guesses")
+          .maybeSingle();
+        if (nameUpdRes && !nameUpdRes.error && nameUpdRes.data && Array.isArray(nameUpdRes.data.players)) {
+          finalPlayers = nameUpdRes.data.players;
+          activeRoomData = Object.assign({}, activeRoomData, nameUpdRes.data);
+        } else {
+          finalPlayers = updatedPlayers;
+        }
+      } else {
+        finalPlayers = updatedPlayers;
+      }
 
       activeRoomData.room_code = joinedCode;
       activeRoomData.players = finalPlayers;
@@ -1854,10 +1914,16 @@
         name: resolvedName
       });
 
+      var safeDisplayName = resolvedName
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
       showJoinRoomResult(
         "<div><strong>成功加入房間</strong></div>" +
         "<div>Room Code：" + joinedCode + "</div>" +
-        "<div>身份：" + resolvedName + "</div>",
+        "<div>身份：" + safeDisplayName + "</div>",
         false
       );
       startRoomPolling(joinedCode, isHostForDevice, activeRoomData);
