@@ -1830,13 +1830,18 @@
 
     btn.disabled = true;
     try {
-      // 加入前先檢查房間內現有玩家名稱，避免重複名稱（不讀取 secret_equation）
+      // 加入前先檢查房間狀態及現有玩家名稱（不讀取 secret_equation）
       if (typeof client.from === "function") {
         var checkRes = await client
           .from("rooms")
-          .select("id, room_code, players")
+          .select("id, room_code, status, players")
           .eq("room_code", code)
           .maybeSingle();
+
+        if (checkRes && !checkRes.error && checkRes.data && String(checkRes.data.status || "").toLowerCase() === "closed") {
+          showJoinRoomResult("找不到此房間", true);
+          return;
+        }
 
         if (checkRes && !checkRes.error && checkRes.data && Array.isArray(checkRes.data.players)) {
           var existingPlayers = checkRes.data.players;
