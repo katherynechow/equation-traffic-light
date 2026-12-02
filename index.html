@@ -290,8 +290,8 @@
     </div>
     <div class="buttons">
       <button id="modeStartBtn" disabled>開始遊戲</button>
-      <button type="button" id="createRoomBtn" class="alt">建立多人房間</button>
-      <button type="button" id="joinRoomBtn" class="alt">加入房間</button>
+      <button type="button" id="createRoomBtn" class="alt" disabled>建立多人房間</button>
+      <button type="button" id="joinRoomBtn" class="alt" disabled>加入房間</button>
     </div>
 
     <div id="createRoomBox" class="join-room-box hidden">
@@ -2106,16 +2106,18 @@
     $("modePlayerBtn").setAttribute("aria-pressed", isPlayer ? "true" : "false");
     $("modeComputerBtn").classList.toggle("selected", isComputer);
     $("modeComputerBtn").setAttribute("aria-pressed", isComputer ? "true" : "false");
-    $("modeStartBtn").disabled = !selectedMode;
+    $("modeStartBtn").disabled = !isComputer;
+    $("createRoomBtn").disabled = !selectedMode;
+    $("joinRoomBtn").disabled = !selectedMode;
     $("modeMsg").textContent = "";
   }
 
   $("modePlayerBtn").onclick = function () { selectMode("player"); };
   $("modeComputerBtn").onclick = function () { selectMode("computer"); };
-  $("createRoomBtn").onclick = function () { toggleCreateRoomBox(true); };
+  $("createRoomBtn").onclick = function () { if (!selectedMode) return; toggleCreateRoomBox(true); };
   $("confirmCreateRoomBtn").onclick = function () { createMultiplayerRoom(); };
   $("cancelCreateRoomBtn").onclick = function () { toggleCreateRoomBox(false); };
-  $("joinRoomBtn").onclick = function () { toggleCreateRoomBox(false); toggleJoinRoomBox(true); };
+  $("joinRoomBtn").onclick = function () { if (!selectedMode) return; toggleCreateRoomBox(false); toggleJoinRoomBox(true); };
   $("cancelJoinRoomBtn").onclick = function () { toggleJoinRoomBox(false); };
   $("confirmJoinRoomBtn").onclick = function () { joinRoomByCode(); };
   $("mpHostStartBtn").onclick = function () {
@@ -2297,12 +2299,8 @@
   }
 
   $("modeStartBtn").onclick = function () {
-    if (!selectedMode) return;
-    if (selectedMode === "player") {
-      showPlayerCountSelection();
-    } else if (selectedMode === "computer") {
-      startGame(randomEquation());
-    }
+    if (selectedMode !== "computer") return;
+    startGame(randomEquation());
   };
 
   $("playerCountNextBtn").onclick = function () {
