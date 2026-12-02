@@ -1126,6 +1126,7 @@
       }
     }
     var winnerName = (winnerGuess && winnerGuess.player) ? String(winnerGuess.player) : "有玩家";
+    var winnerPlayerId = (winnerGuess && winnerGuess.playerId) ? String(winnerGuess.playerId) : "";
 
     console.log("[MP Sync] status =", rawStatus);
     console.log("[MP Sync] mode =", roomMode);
@@ -1290,8 +1291,17 @@
       clearInterval(timerId);
       guessCells.disable(true);
       $("guessBtn").disabled = true;
-      $("winPanel").textContent = "遊戲已結束！" + winnerName + " 已猜中答案！";
-      $("winPanel").className = "panel win";
+      var isSelfWinner = !!(winnerPlayerId && mpMyPlayerId && winnerPlayerId === mpMyPlayerId);
+      if (isSelfWinner) {
+        if (!$("winPanel").textContent || $("winPanel").classList.contains("hidden")) {
+          var selfAttempt = (winnerGuess && winnerGuess.attempt) ? winnerGuess.attempt : (guessCount || 1);
+          $("winPanel").textContent = "恭喜！你用咗 " + selfAttempt + " 次猜測估中答案。";
+          $("winPanel").className = "panel win";
+        }
+      } else {
+        $("winPanel").textContent = "遊戲已結束！" + winnerName + " 已猜中答案！";
+        $("winPanel").className = "panel win";
+      }
     }
 
     if (!mpLastLeftNotice) {
@@ -2610,7 +2620,16 @@
             status: "finished",
             guesses: Array.isArray(payload.guesses) ? payload.guesses : mpSyncedGuesses
           });
-          if (payload.winner_name && $("winPanel")) {
+          var finishedGuesses = Array.isArray(payload.guesses) ? payload.guesses : mpSyncedGuesses;
+          var finishedWinnerId = "";
+          for (var wIdx = finishedGuesses.length - 1; wIdx >= 0; wIdx--) {
+            if (finishedGuesses[wIdx] && finishedGuesses[wIdx].win === true && finishedGuesses[wIdx].playerId) {
+              finishedWinnerId = String(finishedGuesses[wIdx].playerId);
+              break;
+            }
+          }
+          var isFinishedSelfWinner = !!(finishedWinnerId && mpMyPlayerId && finishedWinnerId === mpMyPlayerId);
+          if (!isFinishedSelfWinner && payload.winner_name && $("winPanel")) {
             $("winPanel").textContent = "遊戲已結束！" + String(payload.winner_name) + " 已猜中答案！";
             $("winPanel").className = "panel win";
           }
