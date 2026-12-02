@@ -426,6 +426,16 @@
     <div class="message" id="mpCreateHostMsg" aria-live="polite"></div>
   </section>
 
+  <!-- 多人房間等待頁（建立房間成功後顯示） -->
+  <section class="panel hidden" id="mpWaitingRoomPanel">
+    <div class="game-meta-bar">
+      <div class="active-mode-tag" id="mpWaitingRoomModeTag">出題方式：👤 玩家出題</div>
+    </div>
+    <h2>多人房間等待頁</h2>
+    <p>房間已建立，現在等待其他玩家加入。</p>
+    <div id="mpWaitingRoomContent"></div>
+  </section>
+
   <!-- 第 0.6 步 設定玩家名稱（只限「👤 玩家出題」模式） -->
   <section class="panel hidden" id="playerNamesPanel">
     <h2>設定玩家名稱</h2>
@@ -825,6 +835,34 @@
     if (roomPollTimerId) {
       clearInterval(roomPollTimerId);
       roomPollTimerId = null;
+    }
+  }
+
+  function showMultiplayerWaitingRoom(roomMode) {
+    hideAllPanels();
+    if ($("mpWaitingRoomModeTag")) {
+      $("mpWaitingRoomModeTag").textContent = "出題方式：" + formatRoomModeLabel(roomMode || selectedMode || "player");
+    }
+    var contentBox = $("mpWaitingRoomContent");
+    if (contentBox) {
+      if ($("roomStatusBox")) contentBox.appendChild($("roomStatusBox"));
+      if ($("mpRoomSyncPanel")) contentBox.appendChild($("mpRoomSyncPanel"));
+    }
+    if ($("mpWaitingRoomPanel")) {
+      $("mpWaitingRoomPanel").classList.remove("hidden");
+    }
+    setActive(null);
+  }
+
+  function restoreRoomSyncPanelsToModePanel() {
+    var modePanel = $("modePanel");
+    var modeMsg = $("modeMsg");
+    if (!modePanel || !modeMsg) return;
+    if ($("mpRoomSyncPanel") && $("mpRoomSyncPanel").parentNode !== modePanel) {
+      modePanel.insertBefore($("mpRoomSyncPanel"), modeMsg);
+    }
+    if ($("roomStatusBox") && $("roomStatusBox").parentNode !== modePanel) {
+      modePanel.insertBefore($("roomStatusBox"), modeMsg);
     }
   }
 
@@ -1628,9 +1666,15 @@
       mpLastRenderedGuessKey = "";
       mpLastScrolledGuessCount = 0;
       mpGuessSubmitting = false;
+      var wasOnWaitingRoomPanel = !!($("mpWaitingRoomPanel") && !$("mpWaitingRoomPanel").classList.contains("hidden"));
+      restoreRoomSyncPanelsToModePanel();
+      if ($("mpWaitingRoomPanel")) $("mpWaitingRoomPanel").classList.add("hidden");
       resetCreateRoomFlowState();
       toggleJoinRoomBox(false);
       toggleCreateRoomBox(false);
+      if (wasOnWaitingRoomPanel) {
+        $("modePanel").classList.remove("hidden");
+      }
       $("roomStatusBox").innerHTML = "";
       $("roomStatusBox").className = "room-status-box hidden";
       $("modeMsg").textContent = "";
@@ -1768,10 +1812,9 @@
           mpCreateRoomHostName = "";
           if ($("mpCreateHostNameInput")) $("mpCreateHostNameInput").value = "";
           if ($("mpCreateHostMsg")) $("mpCreateHostMsg").textContent = "";
-          hideAllPanels();
-          $("modePanel").classList.remove("hidden");
         }
         toggleCreateRoomBox(false);
+        showMultiplayerWaitingRoom(modeToSave);
         showRoomStatus("房間建立成功", createdCode, false);
         startRoomPolling(createdCode, true, res.data);
       }
@@ -2160,6 +2203,7 @@
     $("modePanel").classList.add("hidden");
     $("playerCountPanel").classList.add("hidden");
     if ($("mpCreateHostPanel")) $("mpCreateHostPanel").classList.add("hidden");
+    if ($("mpWaitingRoomPanel")) $("mpWaitingRoomPanel").classList.add("hidden");
     $("playerNamesPanel").classList.add("hidden");
     $("setterPanel").classList.add("hidden");
     $("mpWaitSetterPanel").classList.add("hidden");
