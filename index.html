@@ -2229,11 +2229,8 @@
     if (selectedMode === "player") {
       toggleJoinRoomBox(false);
       toggleCreateRoomBox(false);
+      selectedPlayerCount = "2";
       mpCreateRoomStep = 1;
-      var curCnt = parseInt(selectedPlayerCount, 10);
-      if (!(curCnt >= 2 && curCnt <= 8)) {
-        selectedPlayerCount = "2";
-      }
       showPlayerCountSelection();
       return;
     }
