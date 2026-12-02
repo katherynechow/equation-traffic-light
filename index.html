@@ -288,6 +288,27 @@
         <p class="mode-desc">電腦隨機建立一條有效方程式，所有玩家一起猜電腦的答案。</p>
       </button>
     </div>
+
+    <div id="computerGameTypeBox" class="hidden" style="margin-top: 14px;">
+      <p style="margin-bottom: 8px;">請選擇遊戲方式：</p>
+      <div class="mode-cards" role="group" aria-label="電腦出題遊戲方式選項" style="grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0;">
+        <button type="button" class="mode-card" id="computerSingleBtn" data-game-type="single" aria-pressed="false">
+          <span class="mode-title">
+            <span>👤 單人遊戲</span>
+            <span class="mode-badge-check">✓</span>
+          </span>
+          <p class="mode-desc">自己同電腦玩</p>
+        </button>
+        <button type="button" class="mode-card" id="computerMultiBtn" data-game-type="multi" aria-pressed="false">
+          <span class="mode-title">
+            <span>👥 多人遊戲</span>
+            <span class="mode-badge-check">✓</span>
+          </span>
+          <p class="mode-desc">大家一齊猜電腦嘅答案</p>
+        </button>
+      </div>
+    </div>
+
     <div class="buttons">
       <button id="modeStartBtn" disabled>開始遊戲</button>
       <button type="button" id="createRoomBtn" class="alt" disabled>建立多人房間</button>
@@ -601,6 +622,7 @@
   var timerId = null;
   var gameOver = false;
   var selectedMode = ""; // "player" 或 "computer"
+  var selectedComputerGameType = null; // "single", "multi", 或 null
   var selectedPlayerCount = "2"; // "2" 至 "8"，預設 2 位
   var playerNames = []; // 保存玩家自訂或預設名稱
   var selectedSetter = ""; // 目前選中嘅出題玩家名稱
@@ -2098,6 +2120,33 @@
   }
 
   // 模式選擇邏輯
+  function updateModeActionButtons() {
+    var canStartSingle = (selectedMode === "computer" && selectedComputerGameType === "single");
+    var canUseMultiplayer = (selectedMode === "player") || (selectedMode === "computer" && selectedComputerGameType === "multi");
+    $("modeStartBtn").disabled = !canStartSingle;
+    $("createRoomBtn").disabled = !canUseMultiplayer;
+    $("joinRoomBtn").disabled = !canUseMultiplayer;
+  }
+
+  function selectComputerGameType(gameType) {
+    selectedComputerGameType = (gameType === "single" || gameType === "multi") ? gameType : null;
+    var isSingle = selectedComputerGameType === "single";
+    var isMulti = selectedComputerGameType === "multi";
+    if ($("computerSingleBtn")) {
+      $("computerSingleBtn").classList.toggle("selected", isSingle);
+      $("computerSingleBtn").setAttribute("aria-pressed", isSingle ? "true" : "false");
+    }
+    if ($("computerMultiBtn")) {
+      $("computerMultiBtn").classList.toggle("selected", isMulti);
+      $("computerMultiBtn").setAttribute("aria-pressed", isMulti ? "true" : "false");
+    }
+    if (!isMulti) {
+      toggleCreateRoomBox(false);
+      toggleJoinRoomBox(false);
+    }
+    updateModeActionButtons();
+  }
+
   function selectMode(mode) {
     selectedMode = mode;
     var isPlayer = mode === "player";
@@ -2106,18 +2155,25 @@
     $("modePlayerBtn").setAttribute("aria-pressed", isPlayer ? "true" : "false");
     $("modeComputerBtn").classList.toggle("selected", isComputer);
     $("modeComputerBtn").setAttribute("aria-pressed", isComputer ? "true" : "false");
-    $("modeStartBtn").disabled = !isComputer;
-    $("createRoomBtn").disabled = !selectedMode;
-    $("joinRoomBtn").disabled = !selectedMode;
+    if ($("computerGameTypeBox")) {
+      $("computerGameTypeBox").classList.toggle("hidden", !isComputer);
+    }
+    selectComputerGameType(null);
     $("modeMsg").textContent = "";
   }
 
   $("modePlayerBtn").onclick = function () { selectMode("player"); };
   $("modeComputerBtn").onclick = function () { selectMode("computer"); };
-  $("createRoomBtn").onclick = function () { if (!selectedMode) return; toggleCreateRoomBox(true); };
+  if ($("computerSingleBtn")) {
+    $("computerSingleBtn").onclick = function () { selectComputerGameType("single"); };
+  }
+  if ($("computerMultiBtn")) {
+    $("computerMultiBtn").onclick = function () { selectComputerGameType("multi"); };
+  }
+  $("createRoomBtn").onclick = function () { if ($("createRoomBtn").disabled) return; toggleCreateRoomBox(true); };
   $("confirmCreateRoomBtn").onclick = function () { createMultiplayerRoom(); };
   $("cancelCreateRoomBtn").onclick = function () { toggleCreateRoomBox(false); };
-  $("joinRoomBtn").onclick = function () { if (!selectedMode) return; toggleCreateRoomBox(false); toggleJoinRoomBox(true); };
+  $("joinRoomBtn").onclick = function () { if ($("joinRoomBtn").disabled) return; toggleCreateRoomBox(false); toggleJoinRoomBox(true); };
   $("cancelJoinRoomBtn").onclick = function () { toggleJoinRoomBox(false); };
   $("confirmJoinRoomBtn").onclick = function () { joinRoomByCode(); };
   $("mpHostStartBtn").onclick = function () {
@@ -2299,7 +2355,7 @@
   }
 
   $("modeStartBtn").onclick = function () {
-    if (selectedMode !== "computer") return;
+    if (selectedMode !== "computer" || selectedComputerGameType !== "single") return;
     startGame(randomEquation());
   };
 
