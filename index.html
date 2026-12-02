@@ -137,28 +137,6 @@
     background: #fdecec; border-color: var(--red); color: var(--red); font-weight: bold;
   }
 
-  /* Debug Log 區域 */
-  .mp-debug-box {
-    margin-top: 12px; padding: 12px; border-radius: 8px;
-    background: #141a21; color: #e2e8f0; border: 1px solid #334155;
-    font-family: "Courier New", monospace; font-size: 0.82rem;
-  }
-  .mp-debug-header {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    margin-bottom: 8px;
-  }
-  .mp-debug-header strong { color: #93c5fd; font-size: 0.88rem; }
-  .mp-debug-clear-btn {
-    font-size: 0.78rem; padding: 4px 10px; border-radius: 6px;
-    background: #334155; color: #fff; border: 0; cursor: pointer;
-  }
-  .mp-debug-list {
-    margin: 0; padding: 0; list-style: none;
-    max-height: 180px; overflow-y: auto; line-height: 1.5; word-break: break-word;
-  }
-  .mp-debug-list li { padding: 2px 0; border-bottom: 1px dashed rgba(148, 163, 184, 0.2); }
-  .mp-debug-list li:last-child { border-bottom: 0; }
-
   /* 多人猜測同步紀錄 */
   .mp-guess-feed {
     display: block; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line);
@@ -211,13 +189,6 @@
     background: #e4f6ea; border: 2px solid var(--green); color: #14532d;
     font-size: 1.1rem; font-weight: bold;
   }
-
-  /* Supabase 測試小按鈕與狀態 */
-  .sb-test-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-  button.sm { font-size: 0.88rem; padding: 6px 12px; border-radius: 7px; }
-  .sb-test-status { font-size: 0.9rem; font-weight: bold; margin-top: 6px; min-height: 1.2em; }
-  .sb-test-status.ok { color: var(--green); }
-  .sb-test-status.err { color: var(--red); }
 
   .boxes { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; }
   .slot { width: 100%; aspect-ratio: 1; min-width: 0; display: flex; align-items: center; justify-content: center;
@@ -369,10 +340,6 @@
 
     </div>
 
-    <div class="sb-test-row">
-      <button type="button" id="testSupabaseBtn" class="alt sm">🔌 測試 Supabase</button>
-    </div>
-    <div id="supabaseTestStatus" class="sb-test-status" aria-live="polite"></div>
     <div id="roomStatusBox" class="room-status-box hidden" aria-live="polite"></div>
     <div class="message" id="modeMsg"></div>
   </section>
@@ -565,13 +532,6 @@
 
   <section class="panel hidden" id="winPanel"></section>
   <section id="board"></section>
-  <div id="mpDebugBox" class="mp-debug-box hidden">
-    <div class="mp-debug-header">
-      <strong>Debug Log（Multiplayer）</strong>
-      <button type="button" id="mpDebugClearBtn" class="mp-debug-clear-btn">清除</button>
-    </div>
-    <ul id="mpDebugLogList" class="mp-debug-list"></ul>
-  </div>
 </main>
 
 <!-- ===================================================================== -->
@@ -743,13 +703,14 @@
   // 4. Supabase 連線 + rooms table 測試、建房、入房與狀態同步
   // =====================================================================
   function setSupabaseTestStatus(text, isError) {
-    var el = $("supabaseTestStatus");
-    el.textContent = text;
-    el.className = "sb-test-status " + (isError ? "err" : "ok");
+    if (isError) {
+      console.error("[Supabase Test]", text);
+    } else {
+      console.log("[Supabase Test]", text);
+    }
   }
 
   async function runSupabaseRoomsTableTest() {
-    var btn = $("testSupabaseBtn");
     var client = supabaseClient || initSupabaseClient();
 
     if (!client || typeof client.from !== "function") {
@@ -757,7 +718,6 @@
       return;
     }
 
-    btn.disabled = true;
     setSupabaseTestStatus("正在測試 public.rooms table...", false);
 
     try {
@@ -774,8 +734,6 @@
     } catch (err) {
       var msg = (err && err.message) ? err.message : "連線發生錯誤";
       setSupabaseTestStatus("❌ Supabase 連線失敗：" + msg, true);
-    } finally {
-      btn.disabled = false;
     }
   }
 
@@ -1134,15 +1092,12 @@
 
   function renderSyncedRoomState(roomData) {
     var panel = $("mpRoomSyncPanel");
-    var debugBox = $("mpDebugBox");
     if (!activeRoomCode) {
       panel.classList.add("hidden");
-      if (debugBox) debugBox.classList.add("hidden");
       syncBoardVisibilityForMode();
       return;
     }
     panel.classList.remove("hidden");
-    if (debugBox) debugBox.classList.remove("hidden");
     syncBoardVisibilityForMode();
 
     var rawStatus = (roomData && roomData.status) ? String(roomData.status) : (activeRoomStatus || "waiting");
@@ -1481,21 +1436,6 @@
     if (mpDebugLogs.length > 25) {
       mpDebugLogs = mpDebugLogs.slice(mpDebugLogs.length - 25);
     }
-    var debugBoxEl = $("mpDebugBox");
-    if (debugBoxEl && activeRoomCode) {
-      debugBoxEl.classList.remove("hidden");
-    }
-    var listEl = $("mpDebugLogList");
-    if (listEl) {
-      listEl.innerHTML = "";
-      for (var i = 0; i < mpDebugLogs.length; i++) {
-        var li = document.createElement("li");
-        li.textContent = mpDebugLogs[i].text;
-        if (mpDebugLogs[i].err) li.style.color = "#fca5a5";
-        listEl.appendChild(li);
-      }
-      listEl.scrollTop = listEl.scrollHeight;
-    }
     if (isErr) {
       console.error(msg);
     } else {
@@ -1505,8 +1445,6 @@
 
   function clearMpDebugLog() {
     mpDebugLogs = [];
-    var listEl = $("mpDebugLogList");
-    if (listEl) listEl.innerHTML = "";
   }
 
   async function hostStartMultiplayerRoom() {
@@ -1649,7 +1587,6 @@
       $("mpHostStartBtn").classList.add("hidden");
       $("mpHostStartBtn").disabled = false;
       $("mpHostStartBtn").textContent = "開始遊戲";
-      if ($("mpDebugBox")) $("mpDebugBox").classList.add("hidden");
       $("mpGuessFeed").classList.add("hidden");
       $("mpGuessFeedList").innerHTML = "";
       if ($("mpReadyGuessFeed")) $("mpReadyGuessFeed").classList.add("hidden");
@@ -2175,11 +2112,7 @@
     appendMpDebugLog("[MP Start] button clicked");
     hostStartMultiplayerRoom();
   };
-  $("mpDebugClearBtn").onclick = function () {
-    clearMpDebugLog();
-  };
   $("mpLeaveRoomBtn").onclick = function () { leaveMultiplayerRoomSync(); };
-  $("testSupabaseBtn").onclick = function () { runSupabaseRoomsTableTest(); };
 
   // 選擇玩家人數邏輯（2–8 位）
   var countCards = document.querySelectorAll(".count-card");
