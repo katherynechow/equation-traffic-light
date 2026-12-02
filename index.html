@@ -409,6 +409,23 @@
     </div>
   </section>
 
+  <!-- 建立多人房間 Step 2：設定房主（只限「👤 玩家出題 → 建立多人房間」流程） -->
+  <section class="panel hidden" id="mpCreateHostPanel">
+    <h2>設定房主</h2>
+    <div class="game-meta-bar">
+      <div class="active-mode-tag" id="mpCreateSelectedCountTag">👥 2 位玩家</div>
+    </div>
+    <div class="name-field">
+      <label for="mpCreateHostNameInput">房主玩家名稱</label>
+      <input type="text" id="mpCreateHostNameInput" maxlength="12" placeholder="例如：Kath">
+    </div>
+    <div class="buttons">
+      <button type="button" id="mpConfirmCreateRoomBtn">確認建立房間</button>
+      <button type="button" id="mpCreateHostBackBtn" class="alt">返回上一頁</button>
+    </div>
+    <div class="message" id="mpCreateHostMsg" aria-live="polite"></div>
+  </section>
+
   <!-- 第 0.6 步 設定玩家名稱（只限「👤 玩家出題」模式） -->
   <section class="panel hidden" id="playerNamesPanel">
     <h2>設定玩家名稱</h2>
@@ -628,6 +645,8 @@
   var selectedMode = ""; // "player" 或 "computer"
   var selectedComputerGameType = null; // "single", "multi", 或 null
   var selectedPlayerCount = "2"; // "2" 至 "8"，預設 2 位
+  var mpCreateRoomStep = 0; // 0 = 非建立流程, 1 = 選擇玩家人數, 2 = 設定房主
+  var mpCreateRoomHostName = ""; // 暫存兩步式建立房間的房主名稱
   var playerNames = []; // 保存玩家自訂或預設名稱
   var selectedSetter = ""; // 目前選中嘅出題玩家名稱
 
@@ -1609,6 +1628,7 @@
       mpLastRenderedGuessKey = "";
       mpLastScrolledGuessCount = 0;
       mpGuessSubmitting = false;
+      resetCreateRoomFlowState();
       toggleJoinRoomBox(false);
       toggleCreateRoomBox(false);
       $("roomStatusBox").innerHTML = "";
@@ -1655,23 +1675,34 @@
 
   async function createMultiplayerRoom() {
     var btn = $("createRoomBtn");
-    var confirmBtn = $("confirmCreateRoomBtn");
+    var isTwoStepCreate = (mpCreateRoomStep === 2);
+    var confirmBtn = isTwoStepCreate ? $("mpConfirmCreateRoomBtn") : $("confirmCreateRoomBtn");
+    var stepMsgEl = isTwoStepCreate ? $("mpCreateHostMsg") : null;
     var client = supabaseClient || initSupabaseClient();
 
+    function showCreateError(msgText) {
+      if (stepMsgEl) {
+        stepMsgEl.textContent = msgText;
+        stepMsgEl.className = "message error";
+      } else {
+        showRoomStatus(msgText, "", true);
+      }
+    }
+
     if (!SUPABASE_CONFIG.SUPABASE_URL || !SUPABASE_CONFIG.SUPABASE_ANON_KEY) {
-      showRoomStatus("Supabase 連線失敗：請先填寫 SUPABASE_URL 同 SUPABASE_ANON_KEY。", "", true);
+      showCreateError("Supabase 連線失敗：請先填寫 SUPABASE_URL 同 SUPABASE_ANON_KEY。");
       return;
     }
 
     if (!client || typeof client.from !== "function") {
-      showRoomStatus("Supabase 連線失敗：未能初始化 Supabase client，請檢查網絡或 SDK 載入。", "", true);
+      showCreateError("Supabase 連線失敗：未能初始化 Supabase client，請檢查網絡或 SDK 載入。");
       return;
     }
 
-    var hostNameInput = $("createRoomHostNameInput");
+    var hostNameInput = isTwoStepCreate ? $("mpCreateHostNameInput") : $("createRoomHostNameInput");
     var hostDisplayName = hostNameInput ? String(hostNameInput.value || "").trim() : "";
     if (!hostDisplayName) {
-      showRoomStatus("請輸入房主玩家名稱（1–12 個字）。", "", true);
+      showCreateError("請輸入房主玩家名稱（1–12 個字）。");
       if (hostNameInput) hostNameInput.focus();
       return;
     }
@@ -1681,7 +1712,9 @@
 
     var modeToSave = selectedMode || "player";
     var maxSelect = $("createRoomMaxPlayersSelect");
-    var rawCount = (maxSelect && maxSelect.value) ? maxSelect.value : selectedPlayerCount;
+    var rawCount = isTwoStepCreate
+      ? selectedPlayerCount
+      : ((maxSelect && maxSelect.value) ? maxSelect.value : selectedPlayerCount);
     var countNum = parseInt(rawCount, 10) || 2;
     if (countNum < 2) countNum = 2;
     if (countNum > 8) countNum = 8;
@@ -1695,6 +1728,10 @@
       : null;
     var roomCode = generateRoomCode();
 
+    if (stepMsgEl) {
+      stepMsgEl.textContent = "";
+      stepMsgEl.className = "message";
+    }
     btn.disabled = true;
     if (confirmBtn) confirmBtn.disabled = true;
     try {
@@ -1714,7 +1751,7 @@
         .single();
 
       if (res.error) {
-        showRoomStatus("Supabase 連線失敗：" + (res.error.message || "未能建立房間紀錄"), "", true);
+        showCreateError("Supabase 連線失敗：" + (res.error.message || "未能建立房間紀錄"));
       } else {
         var createdCode = (res.data && res.data.room_code) ? res.data.room_code : roomCode;
         mpMyPlayerId = hostPlayerId;
@@ -1726,13 +1763,21 @@
           isHost: true,
           name: hostNameToSave
         });
+        if (isTwoStepCreate) {
+          mpCreateRoomStep = 0;
+          mpCreateRoomHostName = "";
+          if ($("mpCreateHostNameInput")) $("mpCreateHostNameInput").value = "";
+          if ($("mpCreateHostMsg")) $("mpCreateHostMsg").textContent = "";
+          hideAllPanels();
+          $("modePanel").classList.remove("hidden");
+        }
         toggleCreateRoomBox(false);
         showRoomStatus("房間建立成功", createdCode, false);
         startRoomPolling(createdCode, true, res.data);
       }
     } catch (err) {
       var errMsg = (err && err.message) ? err.message : "連線發生錯誤";
-      showRoomStatus("Supabase 連線失敗：" + errMsg, "", true);
+      showCreateError("Supabase 連線失敗：" + errMsg);
     } finally {
       btn.disabled = false;
       if (confirmBtn) confirmBtn.disabled = false;
@@ -2114,6 +2159,7 @@
   function hideAllPanels() {
     $("modePanel").classList.add("hidden");
     $("playerCountPanel").classList.add("hidden");
+    if ($("mpCreateHostPanel")) $("mpCreateHostPanel").classList.add("hidden");
     $("playerNamesPanel").classList.add("hidden");
     $("setterPanel").classList.add("hidden");
     $("mpWaitSetterPanel").classList.add("hidden");
@@ -2180,6 +2226,17 @@
     if ($("createRoomBtn").disabled) return;
     $("createRoomBtn").classList.toggle("selected", true);
     $("joinRoomBtn").classList.toggle("selected", false);
+    if (selectedMode === "player") {
+      toggleJoinRoomBox(false);
+      toggleCreateRoomBox(false);
+      mpCreateRoomStep = 1;
+      var curCnt = parseInt(selectedPlayerCount, 10);
+      if (!(curCnt >= 2 && curCnt <= 8)) {
+        selectedPlayerCount = "2";
+      }
+      showPlayerCountSelection();
+      return;
+    }
     toggleCreateRoomBox(true);
   };
   $("confirmCreateRoomBtn").onclick = function () { createMultiplayerRoom(); };
@@ -2210,12 +2267,53 @@
   // 選擇玩家人數邏輯（2–8 位）
   var countCards = document.querySelectorAll(".count-card");
   function selectPlayerCount(count) {
-    selectedPlayerCount = String(count);
+    var countNum = parseInt(count, 10);
+    var isValidCount = (countNum >= 2 && countNum <= 8);
+    selectedPlayerCount = isValidCount ? String(countNum) : "";
     for (var i = 0; i < countCards.length; i++) {
-      var isMatch = countCards[i].getAttribute("data-count") === selectedPlayerCount;
+      var isMatch = isValidCount && countCards[i].getAttribute("data-count") === selectedPlayerCount;
       countCards[i].classList.toggle("selected", isMatch);
       countCards[i].setAttribute("aria-pressed", isMatch ? "true" : "false");
     }
+    if ($("playerCountNextBtn")) {
+      $("playerCountNextBtn").disabled = !isValidCount;
+    }
+  }
+
+  function showMultiplayerCreateHostStep() {
+    var countNum = parseInt(selectedPlayerCount, 10);
+    if (!(countNum >= 2 && countNum <= 8)) return;
+    mpCreateRoomStep = 2;
+    hideAllPanels();
+    if ($("mpCreateSelectedCountTag")) {
+      $("mpCreateSelectedCountTag").textContent = "👥 " + countNum + " 位玩家";
+    }
+    if ($("mpCreateHostNameInput")) {
+      $("mpCreateHostNameInput").value = mpCreateRoomHostName || "";
+    }
+    if ($("mpCreateHostMsg")) {
+      $("mpCreateHostMsg").textContent = "";
+      $("mpCreateHostMsg").className = "message";
+    }
+    if ($("mpCreateHostPanel")) {
+      $("mpCreateHostPanel").classList.remove("hidden");
+    }
+    setActive(null);
+    if ($("mpCreateHostNameInput")) {
+      $("mpCreateHostNameInput").focus();
+    }
+  }
+
+  function resetCreateRoomFlowState() {
+    mpCreateRoomStep = 0;
+    mpCreateRoomHostName = "";
+    if ($("mpCreateHostNameInput")) $("mpCreateHostNameInput").value = "";
+    if ($("mpCreateHostMsg")) {
+      $("mpCreateHostMsg").textContent = "";
+      $("mpCreateHostMsg").className = "message";
+    }
+    if ($("createRoomBtn")) $("createRoomBtn").classList.toggle("selected", false);
+    if ($("joinRoomBtn")) $("joinRoomBtn").classList.toggle("selected", false);
   }
 
   for (var c = 0; c < countCards.length; c++) {
@@ -2385,12 +2483,46 @@
   };
 
   $("playerCountNextBtn").onclick = function () {
+    var countNum = parseInt(selectedPlayerCount, 10);
+    if (!(countNum >= 2 && countNum <= 8)) return;
+    if (mpCreateRoomStep === 1) {
+      showMultiplayerCreateHostStep();
+      return;
+    }
     showPlayerNameInputs();
   };
 
   $("playerCountBackModeBtn").onclick = function () {
+    resetCreateRoomFlowState();
     showModeSelection();
   };
+
+  if ($("mpCreateHostNameInput")) {
+    $("mpCreateHostNameInput").oninput = function () {
+      var inp = $("mpCreateHostNameInput");
+      if (inp.value.length > 12) {
+        inp.value = inp.value.slice(0, 12);
+      }
+      mpCreateRoomHostName = inp.value;
+      if ($("mpCreateHostMsg")) {
+        $("mpCreateHostMsg").textContent = "";
+        $("mpCreateHostMsg").className = "message";
+      }
+    };
+  }
+
+  if ($("mpConfirmCreateRoomBtn")) {
+    $("mpConfirmCreateRoomBtn").onclick = function () {
+      createMultiplayerRoom();
+    };
+  }
+
+  if ($("mpCreateHostBackBtn")) {
+    $("mpCreateHostBackBtn").onclick = function () {
+      mpCreateRoomStep = 1;
+      showPlayerCountSelection();
+    };
+  }
 
   $("playerNamesNextBtn").onclick = function () {
     if (!savePlayerNamesFromInputs()) return;
