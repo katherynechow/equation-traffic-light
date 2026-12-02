@@ -426,13 +426,31 @@
     <div class="message" id="mpCreateHostMsg" aria-live="polite"></div>
   </section>
 
-  <!-- 多人房間等待頁（建立房間成功後顯示） -->
+  <!-- 加入多人房間設定頁（只限「👤 玩家出題 → 加入房間」流程） -->
+  <section class="panel hidden" id="mpJoinRoomPanel">
+    <h2>加入多人房間</h2>
+    <div class="name-field">
+      <label for="mpJoinRoomCodeInput">Room Code</label>
+      <input type="text" id="mpJoinRoomCodeInput" maxlength="10" placeholder="例如 WJ6TVA" style="font-family: 'Courier New', monospace; font-weight: bold; letter-spacing: 2px; text-transform: uppercase;">
+    </div>
+    <div class="name-field" style="margin-top: 12px;">
+      <label for="mpJoinPlayerNameInput">玩家名稱</label>
+      <input type="text" id="mpJoinPlayerNameInput" maxlength="12" placeholder="例如：Kath">
+    </div>
+    <div class="buttons">
+      <button type="button" id="mpConfirmJoinRoomBtn">確認加入房間</button>
+      <button type="button" id="mpJoinRoomBackBtn" class="alt">返回上一頁</button>
+    </div>
+    <div id="mpJoinRoomResult" class="join-result-box hidden" aria-live="polite"></div>
+  </section>
+
+  <!-- 多人房間等待頁（建立房間或加入房間成功後顯示） -->
   <section class="panel hidden" id="mpWaitingRoomPanel">
     <div class="game-meta-bar">
       <div class="active-mode-tag" id="mpWaitingRoomModeTag">出題方式：👤 玩家出題</div>
     </div>
     <h2>多人房間等待頁</h2>
-    <p>房間已建立，現在等待其他玩家加入。</p>
+    <p id="mpWaitingRoomDesc">房間已建立，現在等待其他玩家加入。</p>
     <div id="mpWaitingRoomContent"></div>
   </section>
 
@@ -838,10 +856,30 @@
     }
   }
 
-  function showMultiplayerWaitingRoom(roomMode) {
+  function showMultiplayerJoinRoomPanel() {
+    hideAllPanels();
+    if ($("mpJoinRoomResult")) {
+      $("mpJoinRoomResult").classList.add("hidden");
+      $("mpJoinRoomResult").textContent = "";
+    }
+    if ($("mpJoinRoomPanel")) {
+      $("mpJoinRoomPanel").classList.remove("hidden");
+    }
+    setActive(null);
+    if ($("mpJoinRoomCodeInput")) {
+      $("mpJoinRoomCodeInput").focus();
+    }
+  }
+
+  function showMultiplayerWaitingRoom(roomMode, isGuest) {
     hideAllPanels();
     if ($("mpWaitingRoomModeTag")) {
       $("mpWaitingRoomModeTag").textContent = "出題方式：" + formatRoomModeLabel(roomMode || selectedMode || "player");
+    }
+    if ($("mpWaitingRoomDesc")) {
+      $("mpWaitingRoomDesc").textContent = isGuest
+        ? "成功加入房間，等待房主開始遊戲。"
+        : "房間已建立，現在等待其他玩家加入。";
     }
     var contentBox = $("mpWaitingRoomContent");
     if (contentBox) {
@@ -1844,8 +1882,13 @@
     }
   }
 
+  function isStandaloneJoinPanelActive() {
+    return !!($("mpJoinRoomPanel") && !$("mpJoinRoomPanel").classList.contains("hidden"));
+  }
+
   function showJoinRoomResult(htmlContent, isError) {
-    var resBox = $("joinRoomResult");
+    var resBox = isStandaloneJoinPanelActive() ? $("mpJoinRoomResult") : $("joinRoomResult");
+    if (!resBox) return;
     resBox.classList.remove("hidden");
     resBox.className = isError ? "join-result-box error" : "join-result-box";
     resBox.innerHTML = htmlContent;
@@ -1858,9 +1901,10 @@
   }
 
   async function joinRoomByCode() {
-    var input = $("joinRoomCodeInput");
-    var nameInput = $("joinPlayerNameInput");
-    var btn = $("confirmJoinRoomBtn");
+    var isStandaloneJoin = isStandaloneJoinPanelActive();
+    var input = isStandaloneJoin ? $("mpJoinRoomCodeInput") : $("joinRoomCodeInput");
+    var nameInput = isStandaloneJoin ? $("mpJoinPlayerNameInput") : $("joinPlayerNameInput");
+    var btn = isStandaloneJoin ? $("mpConfirmJoinRoomBtn") : $("confirmJoinRoomBtn");
     var code = (input.value || "").trim().toUpperCase();
     var displayName = nameInput ? String(nameInput.value || "").trim() : "";
 
@@ -2005,12 +2049,23 @@
       $("winPanel").textContent = "";
       $("winPanel").className = "panel hidden";
 
-      showJoinRoomResult(
-        "<div><strong>成功加入房間</strong></div>" +
-        "<div>Room Code：" + joinedCode + "</div>" +
-        "<div>身份：" + safeDisplayName + "</div>",
-        false
-      );
+      if (isStandaloneJoin) {
+        if ($("mpJoinRoomCodeInput")) $("mpJoinRoomCodeInput").value = "";
+        if ($("mpJoinPlayerNameInput")) $("mpJoinPlayerNameInput").value = "";
+        if ($("mpJoinRoomResult")) {
+          $("mpJoinRoomResult").classList.add("hidden");
+          $("mpJoinRoomResult").textContent = "";
+        }
+        showMultiplayerWaitingRoom(activeRoomData.mode || selectedMode || "player", !isHostForDevice);
+        showRoomStatus("成功加入房間", joinedCode, false);
+      } else {
+        showJoinRoomResult(
+          "<div><strong>成功加入房間</strong></div>" +
+          "<div>Room Code：" + joinedCode + "</div>" +
+          "<div>身份：" + safeDisplayName + "</div>",
+          false
+        );
+      }
       startRoomPolling(joinedCode, isHostForDevice, activeRoomData);
     } catch (err) {
       var errMsg = (err && err.message) ? err.message : "連線發生錯誤";
@@ -2203,6 +2258,7 @@
     $("modePanel").classList.add("hidden");
     $("playerCountPanel").classList.add("hidden");
     if ($("mpCreateHostPanel")) $("mpCreateHostPanel").classList.add("hidden");
+    if ($("mpJoinRoomPanel")) $("mpJoinRoomPanel").classList.add("hidden");
     if ($("mpWaitingRoomPanel")) $("mpWaitingRoomPanel").classList.add("hidden");
     $("playerNamesPanel").classList.add("hidden");
     $("setterPanel").classList.add("hidden");
@@ -2291,6 +2347,11 @@
     $("createRoomBtn").classList.toggle("selected", false);
     $("joinRoomBtn").classList.toggle("selected", true);
     toggleCreateRoomBox(false);
+    if (selectedMode === "player") {
+      toggleJoinRoomBox(false);
+      showMultiplayerJoinRoomPanel();
+      return;
+    }
     toggleJoinRoomBox(true);
   };
   $("cancelJoinRoomBtn").onclick = function () {
@@ -2299,6 +2360,24 @@
     toggleJoinRoomBox(false);
   };
   $("confirmJoinRoomBtn").onclick = function () { joinRoomByCode(); };
+  if ($("mpConfirmJoinRoomBtn")) {
+    $("mpConfirmJoinRoomBtn").onclick = function () { joinRoomByCode(); };
+  }
+  if ($("mpJoinRoomBackBtn")) {
+    $("mpJoinRoomBackBtn").onclick = function () {
+      if ($("mpJoinRoomCodeInput")) $("mpJoinRoomCodeInput").value = "";
+      if ($("mpJoinPlayerNameInput")) $("mpJoinPlayerNameInput").value = "";
+      if ($("mpJoinRoomResult")) {
+        $("mpJoinRoomResult").classList.add("hidden");
+        $("mpJoinRoomResult").textContent = "";
+      }
+      $("createRoomBtn").classList.toggle("selected", false);
+      $("joinRoomBtn").classList.toggle("selected", false);
+      hideAllPanels();
+      $("modePanel").classList.remove("hidden");
+      setActive(null);
+    };
+  }
   $("mpHostStartBtn").onclick = function () {
     appendMpDebugLog("[MP Start] button clicked");
     hostStartMultiplayerRoom();
