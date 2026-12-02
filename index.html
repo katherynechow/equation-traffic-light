@@ -2664,6 +2664,25 @@
       var payload = res.data;
       if (!payload || payload.success !== true) {
         var reason = (payload && payload.reason) ? String(payload.reason) : "";
+        if (reason === "GAME_ALREADY_FINISHED") {
+          $("guessMsg").textContent = "";
+          $("guessMsg").className = "message";
+          guessCells.clear();
+          appendMpDebugLog("DEBUG: submit_guess_atomic GAME_ALREADY_FINISHED winner=" + (payload.winner_name || ""));
+          renderSyncedRoomState({
+            id: activeRoomId,
+            room_code: activeRoomCode,
+            mode: selectedMode || "player",
+            setter_name: selectedSetter,
+            status: "finished",
+            guesses: Array.isArray(payload.guesses) ? payload.guesses : mpSyncedGuesses
+          });
+          if (payload.winner_name && $("winPanel")) {
+            $("winPanel").textContent = "遊戲已結束！" + String(payload.winner_name) + " 已猜中答案！";
+            $("winPanel").className = "panel win";
+          }
+          return;
+        }
         var errText = "提交猜測失敗，請稍後再試。";
         if (reason === "ROOM_NOT_FOUND") {
           errText = "找不到此房間，請確認房間狀態。";
