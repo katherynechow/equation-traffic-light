@@ -1941,6 +1941,9 @@
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
 
+      $("winPanel").textContent = "";
+      $("winPanel").className = "panel hidden";
+
       showJoinRoomResult(
         "<div><strong>成功加入房間</strong></div>" +
         "<div>Room Code：" + joinedCode + "</div>" +
