@@ -2236,6 +2236,533 @@
     return "100-50=50";
   }
 
+  // =====================================================================
+  // STEP B: Computer Equation Generator, Validator & Local Test Harness
+  // =====================================================================
+  var COMP_EQ_MAX_VALUE = 10000;
+  var COMP_EQ_MAX_EXP = 3;
+  var COMP_EQ_MAX_ATTEMPTS = 8000;
+
+  function normalizeEquationSymbols(eq) {
+    return String(eq || "")
+      .replace(/×/g, "*")
+      .replace(/÷/g, "/")
+      .replace(/[−－]/g, "-");
+  }
+
+  function validateEquationFormat(equation) {
+    if (typeof equation !== "string") return { ok: false, reason: "NOT_STRING" };
+    var eq = normalizeEquationSymbols(equation);
+    if (eq.length !== 9) return { ok: false, reason: "INVALID_LENGTH" };
+
+    for (var i = 0; i < eq.length; i++) {
+      if (ALLOWED.indexOf(eq[i]) === -1) {
+        return { ok: false, reason: "INVALID_CHAR" };
+      }
+    }
+
+    var parts = eq.split("=");
+    if (parts.length !== 2) return { ok: false, reason: "INVALID_EQUALS_COUNT" };
+    if (!parts[0] || !parts[1]) return { ok: false, reason: "EMPTY_SIDE" };
+
+    var exprPattern = /^(0|[1-9][0-9]*)([+\-*\/^](0|[1-9][0-9]*))*$/;
+    if (!exprPattern.test(parts[0]) || !exprPattern.test(parts[1])) {
+      return { ok: false, reason: "INVALID_SYNTAX" };
+    }
+
+    return { ok: true, lhs: parts[0], rhs: parts[1], normalized: eq };
+  }
+
+  function tokenizeExpression(expr) {
+    var tokens = [];
+    var numBuf = "";
+    for (var i = 0; i < expr.length; i++) {
+      var ch = expr[i];
+      if (ch >= "0" && ch <= "9") {
+        numBuf += ch;
+      } else {
+        if (numBuf !== "") {
+          tokens.push({ type: "num", value: parseInt(numBuf, 10) });
+          numBuf = "";
+        }
+        tokens.push({ type: "op", value: ch });
+      }
+    }
+    if (numBuf !== "") {
+      tokens.push({ type: "num", value: parseInt(numBuf, 10) });
+    }
+    return tokens;
+  }
+
+  function evaluateExpression(expression, opts) {
+    var expr = normalizeEquationSymbols(expression);
+    var exprPattern = /^(0|[1-9][0-9]*)([+\-*\/^](0|[1-9][0-9]*))*$/;
+    if (!exprPattern.test(expr)) {
+      return { ok: false, reason: "INVALID_EXPR" };
+    }
+
+    var noNegativeIntermediate = !!(opts && opts.noNegativeIntermediate);
+    var tokens = tokenizeExpression(expr);
+
+    // 1. Precedence 1: ^ (evaluated left-to-right; chained ^ rejected to stay controlled)
+    var pass1 = [];
+    for (var i = 0; i < tokens.length; i++) {
+      var tok = tokens[i];
+      if (tok.type === "op" && tok.value === "^") {
+        var baseTok = pass1.pop();
+        var expTok = tokens[++i];
+        if (!baseTok || !expTok || baseTok.type !== "num" || expTok.type !== "num") {
+          return { ok: false, reason: "INVALID_POWER" };
+        }
+        if (tokens[i + 1] && tokens[i + 1].type === "op" && tokens[i + 1].value === "^") {
+          return { ok: false, reason: "CHAINED_POWER" };
+        }
+        var base = baseTok.value;
+        var exp = expTok.value;
+        if (!Number.isInteger(exp) || exp < 0 || exp > COMP_EQ_MAX_EXP) {
+          return { ok: false, reason: "EXPONENT_OUT_OF_RANGE" };
+        }
+        if (base === 0 && exp === 0) {
+          return { ok: false, reason: "UNDEFINED_ZERO_POWER_ZERO" };
+        }
+        var powVal = Math.pow(base, exp);
+        if (!Number.isFinite(powVal) || !Number.isInteger(powVal) || Math.abs(powVal) > COMP_EQ_MAX_VALUE) {
+          return { ok: false, reason: "POWER_TOO_LARGE" };
+        }
+        pass1.push({ type: "num", value: powVal });
+      } else {
+        pass1.push(tok);
+      }
+    }
+
+    // 2. Precedence 2: * and / (left-to-right, exact integer division only)
+    var pass2 = [];
+    for (var j = 0; j < pass1.length; j++) {
+      var t2 = pass1[j];
+      if (t2.type === "op" && (t2.value === "*" || t2.value === "/")) {
+        var leftTok = pass2.pop();
+        var rightTok = pass1[++j];
+        if (!leftTok || !rightTok) return { ok: false, reason: "INVALID_MULDIV" };
+        var res2;
+        if (t2.value === "*") {
+          res2 = leftTok.value * rightTok.value;
+        } else {
+          if (rightTok.value === 0) return { ok: false, reason: "DIV_BY_ZERO" };
+          if (leftTok.value % rightTok.value !== 0) return { ok: false, reason: "NON_INTEGER_DIV" };
+          res2 = leftTok.value / rightTok.value;
+        }
+        if (!Number.isFinite(res2) || !Number.isInteger(res2) || Math.abs(res2) > COMP_EQ_MAX_VALUE) {
+          return { ok: false, reason: "VALUE_TOO_LARGE" };
+        }
+        pass2.push({ type: "num", value: res2 });
+      } else {
+        pass2.push(t2);
+      }
+    }
+
+    // 3. Precedence 3: + and - (left-to-right)
+    var acc = pass2[0].value;
+    for (var k = 1; k < pass2.length; k += 2) {
+      var op = pass2[k].value;
+      var rhsVal = pass2[k + 1].value;
+      acc = (op === "+") ? (acc + rhsVal) : (acc - rhsVal);
+      if (!Number.isFinite(acc) || !Number.isInteger(acc) || Math.abs(acc) > COMP_EQ_MAX_VALUE) {
+        return { ok: false, reason: "VALUE_TOO_LARGE" };
+      }
+      if (noNegativeIntermediate && acc < 0) {
+        return { ok: false, reason: "NEGATIVE_INTERMEDIATE" };
+      }
+    }
+
+    return { ok: true, value: acc };
+  }
+
+  function validateEquationMath(equation, opts) {
+    var fmt = validateEquationFormat(equation);
+    if (!fmt.ok) return { ok: false, reason: fmt.reason };
+    var lhsEval = evaluateExpression(fmt.lhs, opts);
+    if (!lhsEval.ok) return { ok: false, reason: "LHS_" + lhsEval.reason };
+    var rhsEval = evaluateExpression(fmt.rhs, opts);
+    if (!rhsEval.ok) return { ok: false, reason: "RHS_" + rhsEval.reason };
+    if (lhsEval.value !== rhsEval.value) {
+      return { ok: false, reason: "NOT_EQUAL" };
+    }
+    return { ok: true, value: lhsEval.value, lhs: fmt.lhs, rhs: fmt.rhs };
+  }
+
+  function extractOperators(expr) {
+    var ops = [];
+    for (var i = 0; i < expr.length; i++) {
+      if ("+-*/^".indexOf(expr[i]) !== -1) ops.push(expr[i]);
+    }
+    return ops;
+  }
+
+  function hasTrivialOperation(expr) {
+    var normalized = normalizeEquationSymbols(expr);
+    // Reject trivial operations on either side of an operator (exact 0 or 1 tokens):
+    // Right-side: +0, -0, *0, *1, /1, ^0, ^1
+    // Left-side:  0+, 0*, 1*, 0/, 0^, 1^
+    return (
+      /(?:\+0|-0|\*0|\*1|\/1|\^0|\^1)(?=$|[+\-*\/^])/.test(normalized) ||
+      /(?:^|[+\-*\/^])(?:0\+|0\*|1\*|0\/|0\^|1\^)/.test(normalized)
+    );
+  }
+
+  function hasPrecedenceMix(ops) {
+    var hasAddSub = ops.indexOf("+") !== -1 || ops.indexOf("-") !== -1;
+    var hasMulDiv = ops.indexOf("*") !== -1 || ops.indexOf("/") !== -1;
+    var hasPow = ops.indexOf("^") !== -1;
+    var levels = (hasAddSub ? 1 : 0) + (hasMulDiv ? 1 : 0) + (hasPow ? 1 : 0);
+    return levels >= 2;
+  }
+
+  function validateDifficulty(equation, difficultyLevel) {
+    var diff = String(difficultyLevel || "").toLowerCase();
+    var mathOpts = (diff === "beginner") ? { noNegativeIntermediate: true } : null;
+    var mathRes = validateEquationMath(equation, mathOpts);
+    if (!mathRes.ok) return { ok: false, reason: mathRes.reason };
+
+    var lhs = mathRes.lhs;
+    var rhs = mathRes.rhs;
+    if (lhs === rhs) return { ok: false, reason: "IDENTICAL_SIDES" };
+
+    var lhsOps = extractOperators(lhs);
+    var rhsOps = extractOperators(rhs);
+    var allOps = lhsOps.concat(rhsOps);
+    var opCount = allOps.length;
+    var uniqueOps = {};
+    for (var i = 0; i < allOps.length; i++) uniqueOps[allOps[i]] = true;
+    var uniqueOpCount = Object.keys(uniqueOps).length;
+
+    if (diff === "beginner") {
+      if (opCount < 1 || opCount > 2) return { ok: false, reason: "BEGINNER_OP_COUNT" };
+      if (mathRes.value < 0 || mathRes.value > 200) return { ok: false, reason: "BEGINNER_VALUE_RANGE" };
+      for (var b = 0; b < allOps.length; b++) {
+        if (allOps[b] !== "+" && allOps[b] !== "-") return { ok: false, reason: "BEGINNER_OP_DISALLOWED" };
+      }
+      return { ok: true };
+    }
+
+    if (diff === "wise") {
+      if (opCount < 2 || opCount > 3) return { ok: false, reason: "WISE_OP_COUNT" };
+      if (mathRes.value < 0 || mathRes.value > 500) return { ok: false, reason: "WISE_VALUE_RANGE" };
+      if (allOps.indexOf("^") !== -1) return { ok: false, reason: "WISE_NO_POWER" };
+      if (allOps.indexOf("*") === -1 && allOps.indexOf("/") === -1) {
+        return { ok: false, reason: "WISE_NEEDS_MULDIV" };
+      }
+      if (hasTrivialOperation(lhs) || hasTrivialOperation(rhs)) {
+        return { ok: false, reason: "WISE_TRIVIAL_OP" };
+      }
+      return { ok: true };
+    }
+
+    if (diff === "expert") {
+      if (opCount < 2 || opCount > 3) return { ok: false, reason: "EXPERT_OP_COUNT" };
+      if (mathRes.value < 0 || mathRes.value > 1000) return { ok: false, reason: "EXPERT_VALUE_RANGE" };
+      if (uniqueOpCount < 2) return { ok: false, reason: "EXPERT_NEEDS_VARIETY" };
+      if (!hasPrecedenceMix(allOps)) return { ok: false, reason: "EXPERT_NEEDS_PRECEDENCE" };
+      if (hasTrivialOperation(lhs) || hasTrivialOperation(rhs)) {
+        return { ok: false, reason: "EXPERT_TRIVIAL_OP" };
+      }
+      return { ok: true };
+    }
+
+    if (diff === "devil") {
+      if (opCount < 2 || opCount > 3) return { ok: false, reason: "DEVIL_OP_COUNT" };
+      if (uniqueOpCount < 2) return { ok: false, reason: "DEVIL_NEEDS_VARIETY" };
+      if (!hasPrecedenceMix(allOps)) return { ok: false, reason: "DEVIL_NEEDS_PRECEDENCE" };
+      if (lhsOps.length === rhsOps.length && lhs.length === rhs.length) {
+        return { ok: false, reason: "DEVIL_SYMMETRIC_SHAPE" };
+      }
+      if (hasTrivialOperation(lhs) || hasTrivialOperation(rhs)) {
+        return { ok: false, reason: "DEVIL_TRIVIAL_OP" };
+      }
+      var hasPower = allOps.indexOf("^") !== -1;
+      var hasDiv = allOps.indexOf("/") !== -1;
+      if (!hasPower && !hasDiv) {
+        return { ok: false, reason: "DEVIL_NEEDS_POWER_OR_DIV" };
+      }
+      if (opCount === 2 && !hasPower && !(hasDiv && (lhsOps.length === 2 || rhsOps.length === 2))) {
+        return { ok: false, reason: "DEVIL_2OP_TOO_SIMPLE" };
+      }
+      return { ok: true };
+    }
+
+    return { ok: false, reason: "UNKNOWN_DIFFICULTY" };
+  }
+
+  function randInt(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+
+  function randChoice(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function randomNumberOfLength(digits, allowZero) {
+    if (digits === 1) return String(randInt(allowZero ? 0 : 1, 9));
+    var min = Math.pow(10, digits - 1);
+    var max = Math.pow(10, digits) - 1;
+    return String(randInt(min, max));
+  }
+
+  function randomDigitPartition(totalDigits, count) {
+    var lens = [];
+    for (var i = 0; i < count; i++) lens.push(1);
+    var extra = totalDigits - count;
+    for (var e = 0; e < extra; e++) {
+      lens[randInt(0, count - 1)]++;
+    }
+    return lens;
+  }
+
+  function buildRandomExpressionOfLength(len, allowedOps, maxOps) {
+    var maxPossibleOps = Math.min(maxOps, Math.floor((len - 1) / 2));
+    var opCount = randInt(0, maxPossibleOps);
+    var numCount = opCount + 1;
+    var digitBudget = len - opCount;
+    var digitLens = randomDigitPartition(digitBudget, numCount);
+
+    var expr = "";
+    for (var i = 0; i < numCount; i++) {
+      if (i > 0) {
+        var op = randChoice(allowedOps);
+        expr += op;
+        if (op === "^") {
+          if (digitLens[i] !== 1) return null;
+          expr += String(randInt(2, COMP_EQ_MAX_EXP));
+          continue;
+        }
+      }
+      var allowZero = (digitLens[i] === 1 && i > 0 && expr[expr.length - 1] !== "/");
+      expr += randomNumberOfLength(digitLens[i], allowZero);
+    }
+    return expr.length === len ? expr : null;
+  }
+
+  function generateComputerEquation(difficultyLevel) {
+    var diff = String(difficultyLevel || "beginner").toLowerCase();
+    var configMap = {
+      beginner: { ops: ["+", "-"], maxSideOps: 2 },
+      wise:     { ops: ["+", "-", "*", "/"], maxSideOps: 2 },
+      expert:   { ops: ["+", "-", "*", "/", "^"], maxSideOps: 3 },
+      devil:    { ops: ["+", "-", "*", "/", "^"], maxSideOps: 3 }
+    };
+    var cfg = configMap[diff];
+    if (!cfg) {
+      throw new Error("Unsupported difficulty: " + difficultyLevel);
+    }
+
+    var byLenAndVal = {};
+    for (var l = 1; l <= 7; l++) byLenAndVal[l] = {};
+
+    for (var attempt = 0; attempt < COMP_EQ_MAX_ATTEMPTS; attempt++) {
+      var lhsLen = randInt(1, 7);
+      var rhsLen = 8 - lhsLen;
+
+      var lhs = buildRandomExpressionOfLength(lhsLen, cfg.ops, cfg.maxSideOps);
+      if (!lhs) continue;
+
+      var evalOpts = (diff === "beginner") ? { noNegativeIntermediate: true } : null;
+      var lhsEval = evaluateExpression(lhs, evalOpts);
+      if (!lhsEval.ok) continue;
+
+      var val = lhsEval.value;
+      var preferPoolMatch = Math.random() < 0.6;
+
+      if (preferPoolMatch) {
+        var bucket1 = byLenAndVal[rhsLen][val];
+        if (bucket1 && bucket1.length > 0) {
+          var matchedEq1 = lhs + "=" + randChoice(bucket1);
+          if (validateDifficulty(matchedEq1, diff).ok) return matchedEq1;
+        }
+      }
+
+      if (val >= 0 && String(val).length === rhsLen) {
+        var directEq = lhs + "=" + String(val);
+        if (validateDifficulty(directEq, diff).ok) return directEq;
+      }
+
+      if (!preferPoolMatch) {
+        var bucket2 = byLenAndVal[rhsLen][val];
+        if (bucket2 && bucket2.length > 0) {
+          var matchedEq2 = lhs + "=" + randChoice(bucket2);
+          if (validateDifficulty(matchedEq2, diff).ok) return matchedEq2;
+        }
+      }
+
+      if (!byLenAndVal[lhsLen][val]) byLenAndVal[lhsLen][val] = [];
+      if (byLenAndVal[lhsLen][val].length < 8) {
+        byLenAndVal[lhsLen][val].push(lhs);
+      }
+
+      var sampleRhs = buildRandomExpressionOfLength(rhsLen, cfg.ops, cfg.maxSideOps);
+      if (sampleRhs) {
+        var rhsEval = evaluateExpression(sampleRhs, evalOpts);
+        if (rhsEval.ok) {
+          var rVal = rhsEval.value;
+          if (!byLenAndVal[rhsLen][rVal]) byLenAndVal[rhsLen][rVal] = [];
+          if (byLenAndVal[rhsLen][rVal].length < 8) {
+            byLenAndVal[rhsLen][rVal].push(sampleRhs);
+          }
+          var revBucket = byLenAndVal[lhsLen][rVal];
+          if (revBucket && revBucket.length > 0) {
+            var revEq = randChoice(revBucket) + "=" + sampleRhs;
+            if (validateDifficulty(revEq, diff).ok) return revEq;
+          }
+        }
+      }
+    }
+
+    throw new Error("Failed to generate valid 9-character equation for difficulty: " + diff);
+  }
+
+  function runHasTrivialOperationUnitTests() {
+    var cases = [
+      // Right-side trivial operations (each isolated)
+      { pattern: "+0", expr: "12+0", expected: true },
+      { pattern: "-0", expr: "12-0", expected: true },
+      { pattern: "*0", expr: "52-2*0", expected: true },
+      { pattern: "*1", expr: "12*1+3", expected: true },
+      { pattern: "/1", expr: "12/1+3", expected: true },
+      { pattern: "^0", expr: "3^0+2*4", expected: true },
+      { pattern: "^1", expr: "2^1+2*3", expected: true },
+      // Left-side trivial operations (each isolated)
+      { pattern: "0+", expr: "0+12-3", expected: true },
+      { pattern: "0*", expr: "15-0*3", expected: true },
+      { pattern: "1*", expr: "1*8+4", expected: true },
+      { pattern: "0/", expr: "0/5+7", expected: true },
+      { pattern: "0^", expr: "0^2+9", expected: true },
+      { pattern: "1^", expr: "1^3+8", expected: true },
+      // Negative controls (normal multi-digit numbers containing 0 or 1)
+      { pattern: "normal *10", expr: "2*10+5", expected: false },
+      { pattern: "normal +10", expr: "15+10", expected: false },
+      { pattern: "normal -10", expr: "30-10", expected: false },
+      { pattern: "normal /10", expr: "50/10+2", expected: false },
+      { pattern: "normal 10*", expr: "10*3+2", expected: false },
+      { pattern: "normal 10+", expr: "10+5*2", expected: false },
+      { pattern: "normal 10^2", expr: "10^2-5", expected: false }
+    ];
+
+    var passed = 0;
+    var failed = 0;
+    var details = [];
+
+    for (var i = 0; i < cases.length; i++) {
+      var tc = cases[i];
+      var actual = hasTrivialOperation(tc.expr);
+      var ok = (actual === tc.expected);
+      if (ok) {
+        passed++;
+      } else {
+        failed++;
+      }
+      details.push({
+        pattern: tc.pattern,
+        expr: tc.expr,
+        expected: tc.expected,
+        actual: actual,
+        status: ok ? "PASS" : "FAIL"
+      });
+    }
+
+    console.log(
+      "hasTrivialOperation() Unit Tests:\n" +
+      "Total: " + cases.length + "\n" +
+      "Passed: " + passed + "\n" +
+      "Failed: " + failed
+    );
+    return { total: cases.length, passed: passed, failed: failed, details: details };
+  }
+
+  function runTrivialOperationNegativeTests() {
+    var cases = [
+      { eq: "52-2*0=52", levels: ["wise", "expert", "devil"] },
+      { eq: "52-4*0=52", levels: ["wise", "expert", "devil"] },
+      { eq: "8^2*2*0=0", levels: ["expert", "devil"] },
+      { eq: "12*1+0=12", levels: ["wise", "expert", "devil"] },
+      { eq: "12/1+3=15", levels: ["wise", "expert", "devil"] },
+      { eq: "2^1+2*3=8", levels: ["expert", "devil"] },
+      { eq: "3^0+2*4=9", levels: ["expert", "devil"] },
+      { eq: "15-0*3=15", levels: ["wise", "expert", "devil"] }
+    ];
+    var passed = 0;
+    var failed = 0;
+    var details = [];
+
+    for (var i = 0; i < cases.length; i++) {
+      var tc = cases[i];
+      for (var j = 0; j < tc.levels.length; j++) {
+        var lvl = tc.levels[j];
+        var res = validateDifficulty(tc.eq, lvl);
+        if (res.ok === false) {
+          passed++;
+          details.push({ equation: tc.eq, level: lvl, rejected: true, reason: res.reason });
+        } else {
+          failed++;
+          details.push({ equation: tc.eq, level: lvl, rejected: false, reason: "UNEXPECTED_PASS" });
+        }
+      }
+    }
+
+    console.log(
+      "Trivial Operation Negative Tests:\n" +
+      "Total: " + (passed + failed) + "\n" +
+      "Rejected (PASS): " + passed + "\n" +
+      "Unexpectedly Accepted (FAIL): " + failed
+    );
+    return { total: passed + failed, passed: passed, failed: failed, details: details };
+  }
+
+  function testComputerEquationGenerator(countPerDifficulty) {
+    var total = parseInt(countPerDifficulty, 10) || 1000;
+    var levels = ["beginner", "wise", "expert", "devil"];
+    var report = {
+      unitTests: runHasTrivialOperationUnitTests(),
+      negativeTests: runTrivialOperationNegativeTests()
+    };
+
+    for (var i = 0; i < levels.length; i++) {
+      var level = levels[i];
+      var valid = 0;
+      var failed = 0;
+      var samples = [];
+      var seenSamples = {};
+
+      for (var n = 0; n < total; n++) {
+        try {
+          var eq = generateComputerEquation(level);
+          var fmtOk = validateEquationFormat(eq).ok;
+          var mathOk = validateEquationMath(eq, level === "beginner" ? { noNegativeIntermediate: true } : null).ok;
+          var diffOk = validateDifficulty(eq, level).ok;
+          if (fmtOk && mathOk && diffOk) {
+            valid++;
+            if (samples.length < 8 && !seenSamples[eq]) {
+              seenSamples[eq] = true;
+              samples.push(eq);
+            }
+          } else {
+            failed++;
+          }
+        } catch (e) {
+          failed++;
+        }
+      }
+
+      report[level] = { generated: total, valid: valid, failed: failed, samples: samples };
+      console.log(
+        level.charAt(0).toUpperCase() + level.slice(1) + ":\n" +
+        "Generated: " + total + "\n" +
+        "Valid: " + valid + "\n" +
+        "Failed: " + failed + "\n" +
+        "Samples: " + samples.join("  |  ")
+      );
+    }
+
+    return report;
+  }
+
   // 交通燈比較邏輯（同之前一樣）
   function compare(guess, answer) {
     var result = [];
