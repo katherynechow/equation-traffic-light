@@ -2427,6 +2427,11 @@
     var rhs = mathRes.rhs;
     if (lhs === rhs) return { ok: false, reason: "IDENTICAL_SIDES" };
 
+    // Shared trivial operation check across all difficulties (Beginner, Wise, Expert, Devil)
+    if (hasTrivialOperation(lhs) || hasTrivialOperation(rhs)) {
+      return { ok: false, reason: "TRIVIAL_OP" };
+    }
+
     var lhsOps = extractOperators(lhs);
     var rhsOps = extractOperators(rhs);
     var allOps = lhsOps.concat(rhsOps);
@@ -2451,9 +2456,6 @@
       if (allOps.indexOf("*") === -1 && allOps.indexOf("/") === -1) {
         return { ok: false, reason: "WISE_NEEDS_MULDIV" };
       }
-      if (hasTrivialOperation(lhs) || hasTrivialOperation(rhs)) {
-        return { ok: false, reason: "WISE_TRIVIAL_OP" };
-      }
       return { ok: true };
     }
 
@@ -2462,9 +2464,6 @@
       if (mathRes.value < 0 || mathRes.value > 1000) return { ok: false, reason: "EXPERT_VALUE_RANGE" };
       if (uniqueOpCount < 2) return { ok: false, reason: "EXPERT_NEEDS_VARIETY" };
       if (!hasPrecedenceMix(allOps)) return { ok: false, reason: "EXPERT_NEEDS_PRECEDENCE" };
-      if (hasTrivialOperation(lhs) || hasTrivialOperation(rhs)) {
-        return { ok: false, reason: "EXPERT_TRIVIAL_OP" };
-      }
       return { ok: true };
     }
 
@@ -2474,9 +2473,6 @@
       if (!hasPrecedenceMix(allOps)) return { ok: false, reason: "DEVIL_NEEDS_PRECEDENCE" };
       if (lhsOps.length === rhsOps.length && lhs.length === rhs.length) {
         return { ok: false, reason: "DEVIL_SYMMETRIC_SHAPE" };
-      }
-      if (hasTrivialOperation(lhs) || hasTrivialOperation(rhs)) {
-        return { ok: false, reason: "DEVIL_TRIVIAL_OP" };
       }
       var hasPower = allOps.indexOf("^") !== -1;
       var hasDiv = allOps.indexOf("/") !== -1;
@@ -2642,7 +2638,9 @@
       { pattern: "normal /10", expr: "50/10+2", expected: false },
       { pattern: "normal 10*", expr: "10*3+2", expected: false },
       { pattern: "normal 10+", expr: "10+5*2", expected: false },
-      { pattern: "normal 10^2", expr: "10^2-5", expected: false }
+      { pattern: "normal 10^2", expr: "10^2-5", expected: false },
+      { pattern: "normal 90+1", expr: "90+1", expected: false },
+      { pattern: "normal 10+20", expr: "10+20", expected: false }
     ];
 
     var passed = 0;
@@ -2678,8 +2676,12 @@
 
   function runTrivialOperationNegativeTests() {
     var cases = [
-      { eq: "52-2*0=52", levels: ["wise", "expert", "devil"] },
-      { eq: "52-4*0=52", levels: ["wise", "expert", "devil"] },
+      // Beginner-specific negative tests
+      { eq: "1+0+90=91", levels: ["beginner"] },
+      { eq: "66-4+0=62", levels: ["beginner"] },
+      // Shared / existing 21 negative tests + Beginner checks for *0
+      { eq: "52-2*0=52", levels: ["beginner", "wise", "expert", "devil"] },
+      { eq: "52-4*0=52", levels: ["beginner", "wise", "expert", "devil"] },
       { eq: "8^2*2*0=0", levels: ["expert", "devil"] },
       { eq: "12*1+0=12", levels: ["wise", "expert", "devil"] },
       { eq: "12/1+3=15", levels: ["wise", "expert", "devil"] },
@@ -2690,17 +2692,26 @@
     var passed = 0;
     var failed = 0;
     var details = [];
+    var byDifficulty = {
+      beginner: { total: 0, passed: 0, failed: 0 },
+      wise: { total: 0, passed: 0, failed: 0 },
+      expert: { total: 0, passed: 0, failed: 0 },
+      devil: { total: 0, passed: 0, failed: 0 }
+    };
 
     for (var i = 0; i < cases.length; i++) {
       var tc = cases[i];
       for (var j = 0; j < tc.levels.length; j++) {
         var lvl = tc.levels[j];
         var res = validateDifficulty(tc.eq, lvl);
+        byDifficulty[lvl].total++;
         if (res.ok === false) {
           passed++;
+          byDifficulty[lvl].passed++;
           details.push({ equation: tc.eq, level: lvl, rejected: true, reason: res.reason });
         } else {
           failed++;
+          byDifficulty[lvl].failed++;
           details.push({ equation: tc.eq, level: lvl, rejected: false, reason: "UNEXPECTED_PASS" });
         }
       }
@@ -2710,9 +2721,13 @@
       "Trivial Operation Negative Tests:\n" +
       "Total: " + (passed + failed) + "\n" +
       "Rejected (PASS): " + passed + "\n" +
-      "Unexpectedly Accepted (FAIL): " + failed
+      "Unexpectedly Accepted (FAIL): " + failed + "\n" +
+      "  Beginner: " + byDifficulty.beginner.passed + "/" + byDifficulty.beginner.total + " PASS\n" +
+      "  Wise: " + byDifficulty.wise.passed + "/" + byDifficulty.wise.total + " PASS\n" +
+      "  Expert: " + byDifficulty.expert.passed + "/" + byDifficulty.expert.total + " PASS\n" +
+      "  Devil: " + byDifficulty.devil.passed + "/" + byDifficulty.devil.total + " PASS"
     );
-    return { total: passed + failed, passed: passed, failed: failed, details: details };
+    return { total: passed + failed, passed: passed, failed: failed, byDifficulty: byDifficulty, details: details };
   }
 
   function testComputerEquationGenerator(countPerDifficulty) {
@@ -2727,16 +2742,20 @@
       var level = levels[i];
       var valid = 0;
       var failed = 0;
+      var trivialDetected = 0;
       var samples = [];
       var seenSamples = {};
 
       for (var n = 0; n < total; n++) {
         try {
           var eq = generateComputerEquation(level);
-          var fmtOk = validateEquationFormat(eq).ok;
+          var fmt = validateEquationFormat(eq);
+          var fmtOk = fmt.ok;
           var mathOk = validateEquationMath(eq, level === "beginner" ? { noNegativeIntermediate: true } : null).ok;
           var diffOk = validateDifficulty(eq, level).ok;
-          if (fmtOk && mathOk && diffOk) {
+          var hasTrivial = fmtOk && (hasTrivialOperation(fmt.lhs) || hasTrivialOperation(fmt.rhs));
+          if (hasTrivial) trivialDetected++;
+          if (fmtOk && mathOk && diffOk && !hasTrivial) {
             valid++;
             if (samples.length < 8 && !seenSamples[eq]) {
               seenSamples[eq] = true;
@@ -2750,12 +2769,13 @@
         }
       }
 
-      report[level] = { generated: total, valid: valid, failed: failed, samples: samples };
+      report[level] = { generated: total, valid: valid, failed: failed, trivialDetected: trivialDetected, samples: samples };
       console.log(
         level.charAt(0).toUpperCase() + level.slice(1) + ":\n" +
         "Generated: " + total + "\n" +
         "Valid: " + valid + "\n" +
         "Failed: " + failed + "\n" +
+        "Trivial Operations Detected: " + trivialDetected + "\n" +
         "Samples: " + samples.join("  |  ")
       );
     }
