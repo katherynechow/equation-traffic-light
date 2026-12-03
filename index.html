@@ -650,6 +650,45 @@
       <ul id="mpSetupPlayersList" class="mp-players-list"></ul>
       <div id="mpSetupPlayerLeaveNotice" class="mp-player-leave-notice hidden"></div>
     </div>
+    <div id="mpSetterAiBox" class="mp-players-box hidden">
+      <div class="mp-players-title">🤖 AI 輔助生成方程式（房主專用・可選）</div>
+      <p style="margin-bottom: 8px; font-size: 0.92rem;">先選擇方程式難度，即可由電腦生成 9 格有效方程式；生成後仍可手動修改，按「完成出題」先會正式提交：</p>
+      <div class="mode-cards" role="group" aria-label="房主出題方程式難度選項" style="grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0;">
+        <button type="button" class="mode-card mp-setter-diff-card" id="mpSetterDiffBeginnerBtn" data-difficulty="beginner" aria-pressed="false">
+          <span class="mode-title">
+            <span>🌱 新手</span>
+            <span class="mode-badge-check">✓</span>
+          </span>
+          <p class="mode-desc">容易｜基本運算</p>
+        </button>
+        <button type="button" class="mode-card mp-setter-diff-card" id="mpSetterDiffWiseBtn" data-difficulty="wise" aria-pressed="false">
+          <span class="mode-title">
+            <span>🧠 智者</span>
+            <span class="mode-badge-check">✓</span>
+          </span>
+          <p class="mode-desc">中等｜更多運算</p>
+        </button>
+        <button type="button" class="mode-card mp-setter-diff-card" id="mpSetterDiffExpertBtn" data-difficulty="expert" aria-pressed="false">
+          <span class="mode-title">
+            <span>🔥 高手</span>
+            <span class="mode-badge-check">✓</span>
+          </span>
+          <p class="mode-desc">困難｜多步計算</p>
+        </button>
+        <button type="button" class="mode-card mp-setter-diff-card" id="mpSetterDiffDevilBtn" data-difficulty="devil" aria-pressed="false">
+          <span class="mode-title">
+            <span>👹 魔王</span>
+            <span class="mode-badge-check">✓</span>
+          </span>
+          <p class="mode-desc">極難｜高難度挑戰</p>
+        </button>
+      </div>
+      <div class="buttons" style="margin-top: 10px;">
+        <button type="button" id="mpSetterAiGenBtn" class="alt" disabled>🤖 幫我生成方程式</button>
+        <button type="button" id="mpSetterAiRegenBtn" class="alt" disabled>🔄 重新生成</button>
+      </div>
+      <div class="message" id="mpSetterAiMsg" aria-live="polite"></div>
+    </div>
     <div class="boxes" id="secretBoxes"></div>
     <div class="buttons">
       <button id="startBtn" disabled>完成出題</button>
@@ -777,6 +816,9 @@
   var activeRoomCode = "";
   var activeRoomMode = "";
   var activeRoomDifficulty = "";
+  var mpSetterDifficulty = null; // 玩家出題多人模式：房主 AI 輔助難度
+  var mpSetterHasGenerated = false;
+  var mpSetterDiffSaving = false;
   var isRoomHost = false;
   var activeRoomStatus = "";
   var mpStartInFlight = false;
@@ -1007,9 +1049,13 @@
     mpCurrentScreen = "mp_setting";
     hideAllPanels();
     $("setupTitle").textContent = "設定答案 — " + setterLabel + "（房間：" + activeRoomCode + "）";
-    $("setupDesc").textContent = "請 " + setterLabel + " 用下面嘅按鈕，喺 9 個格入面逐格填一個字（可用 0 至 9 及 + - * / ^ =），建立一條成立嘅 9 字符方程式，完成後按「完成出題」。";
+    $("setupDesc").textContent = "請 " + setterLabel + " 用下面嘅按鈕，喺 9 個格入面逐格填一個字（可用 0 至 9 及 + - * / ^ =），或使用 AI 輔助生成 9 字符方程式，完成後按「完成出題」。";
     $("randomBtn").classList.add("hidden");
     $("backSetterBtn").textContent = "返回模式選擇";
+    if ($("mpSetterAiBox")) $("mpSetterAiBox").classList.remove("hidden");
+    mpSetterHasGenerated = false;
+    var restoredDiff = (roomData && roomData.difficulty) ? String(roomData.difficulty) : (activeRoomDifficulty || "");
+    selectMpSetterDifficulty(restoredDiff || null, true);
     $("setupPanel").classList.remove("hidden");
     setActive(secretCells);
     secretCells.clear();
@@ -1483,6 +1529,8 @@
         console.log("[MP Sync] rendering setter setup screen");
         if (mpCurrentScreen !== "mp_setting") {
           showMultiplayerSetupForSetter(roomData);
+        } else if (!mpSetterDifficulty && !mpSetterDiffSaving && roomDifficulty) {
+          selectMpSetterDifficulty(roomDifficulty, true);
         }
         var setupMsgEl = $("setupMsg");
         if (setupMsgEl && mpCurrentScreen === "mp_setting") {
@@ -1897,6 +1945,10 @@
       activeRoomCode = "";
       activeRoomMode = "";
       activeRoomDifficulty = "";
+      mpSetterHasGenerated = false;
+      mpSetterDiffSaving = false;
+      selectMpSetterDifficulty(null, true);
+      if ($("mpSetterAiBox")) $("mpSetterAiBox").classList.add("hidden");
       updateGameDifficultyLabel("", "");
       isRoomHost = false;
       activeRoomStatus = "";
@@ -2361,6 +2413,15 @@
     self.add = function (ch) { if (self.locked || chars.length >= 9) return; chars.push(ch); render(); };
     self.back = function () { if (self.locked || chars.length === 0) return; chars.pop(); render(); };
     self.clear = function () { chars = []; render(); };
+    self.setText = function (str) {
+      if (self.locked) return;
+      var clean = String(str || "");
+      chars = [];
+      for (var i = 0; i < clean.length && chars.length < 9; i++) {
+        chars.push(clean[i]);
+      }
+      render();
+    };
     self.text = function () { return chars.join(""); };
     self.isFull = function () { return chars.length === 9; };
     self.focus = function () {};
@@ -3255,6 +3316,9 @@
 
   function showSingleDifficultySelection() {
     selectSingleDifficulty(null);
+    mpSetterHasGenerated = false;
+    selectMpSetterDifficulty(null, true);
+    if ($("mpSetterAiBox")) $("mpSetterAiBox").classList.add("hidden");
     hideAllPanels();
     if ($("singleDifficultyPanel")) {
       $("singleDifficultyPanel").classList.remove("hidden");
@@ -3300,6 +3364,234 @@
       $("modePanel").classList.remove("hidden");
       selectMode("computer");
       setActive(null);
+    };
+  }
+
+  // =====================================================================
+  // STEP D1: 玩家出題多人模式 — 房主 AI 輔助生成方程式
+  // =====================================================================
+  var mpSetterDiffCards = document.querySelectorAll(".mp-setter-diff-card");
+
+  function setMpSetterAiMessage(msg, isError) {
+    var el = $("mpSetterAiMsg");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.className = isError ? "message error" : "message";
+  }
+
+  function formatStepBValidationError(reason, diffLevel) {
+    var diffLabel = formatDifficultyLabel(diffLevel) || String(diffLevel || "");
+    var map = {
+      INVALID_LENGTH: "方程式必須正好為 9 個字符。",
+      INVALID_CHAR: "方程式包含不支援的字元（只可用 0-9 及 + - * / ^ =）。",
+      INVALID_EQUALS_COUNT: "方程式必須只有一個 = 號。",
+      EMPTY_SIDE: "= 號兩邊都要有有效運算式。",
+      INVALID_SYNTAX: "方程式語法無效（不可有連續符號、開頭 0 或負號開頭）。",
+      NOT_EQUAL: "呢條方程式唔成立，等號兩邊計算結果唔相等。",
+      IDENTICAL_SIDES: "等號兩邊不可完全相同。",
+      TRIVIAL_OP: "方程式不可包含無計算難度的運算（例如 +0、-0、*0、*1、/1、^0、^1）。",
+      BEGINNER_OP_COUNT: "新手難度需要 1–2 個運算符。",
+      BEGINNER_VALUE_RANGE: "新手難度的等式結果須介乎 0 至 200。",
+      BEGINNER_OP_DISALLOWED: "新手難度只可使用 + 及 - 運算符。",
+      WISE_OP_COUNT: "智者難度需要 2–3 個運算符。",
+      WISE_VALUE_RANGE: "智者難度的等式結果須介乎 0 至 500。",
+      WISE_NO_POWER: "智者難度不可使用 ^ 次方運算。",
+      WISE_NEEDS_MULDIV: "智者難度必須包含 * 或 / 運算。",
+      EXPERT_OP_COUNT: "高手難度需要 2–3 個運算符。",
+      EXPERT_VALUE_RANGE: "高手難度的等式結果須介乎 0 至 1000。",
+      EXPERT_NEEDS_VARIETY: "高手難度需要至少 2 種不同運算符。",
+      EXPERT_NEEDS_PRECEDENCE: "高手難度需要混合不同運算優先次序。",
+      DEVIL_OP_COUNT: "魔王難度需要 2–3 個運算符。",
+      DEVIL_NEEDS_VARIETY: "魔王難度需要至少 2 種不同運算符。",
+      DEVIL_NEEDS_PRECEDENCE: "魔王難度需要混合不同運算優先次序。",
+      DEVIL_SYMMETRIC_SHAPE: "魔王難度不可使用左右對稱結構。",
+      DEVIL_NEEDS_POWER_OR_DIV: "魔王難度必須包含 ^ 或 / 運算。",
+      DEVIL_2OP_TOO_SIMPLE: "魔王難度需要更高複雜度的運算結構。"
+    };
+    if (map[reason]) {
+      return "未通過「" + diffLabel + "」驗證：" + map[reason];
+    }
+    if (String(reason || "").indexOf("DIV_BY_ZERO") !== -1) {
+      return "方程式不可除以 0。";
+    }
+    if (String(reason || "").indexOf("NON_INTEGER_DIV") !== -1) {
+      return "除法必須整除，不可產生小數或分數。";
+    }
+    if (String(reason || "").indexOf("NEGATIVE_INTERMEDIATE") !== -1) {
+      return "新手難度不可出現負數中間計算結果。";
+    }
+    if (String(reason || "").indexOf("EXPONENT_OUT_OF_RANGE") !== -1 || String(reason || "").indexOf("POWER_TOO_LARGE") !== -1) {
+      return "次方數值超出安全範圍（指數須為 0–3）。";
+    }
+    return "未通過「" + diffLabel + "」驗證（" + (reason || "UNKNOWN") + "），請修改方程式或重新生成。";
+  }
+
+  async function saveMpSetterDifficultyToRoom(level) {
+    if (!isRoomHost || !activeRoomCode || mpCurrentScreen !== "mp_setting") return;
+    var client = supabaseClient || initSupabaseClient();
+    if (!client || typeof client.from !== "function") {
+      setMpSetterAiMessage("Supabase 連線失敗：未能儲存難度設定。", true);
+      return;
+    }
+
+    mpSetterDiffSaving = true;
+    try {
+      var filterCol = activeRoomId ? "id" : "room_code";
+      var filterVal = activeRoomId ? activeRoomId : activeRoomCode;
+      var res = await client
+        .from("rooms")
+        .update({ difficulty: level })
+        .eq(filterCol, filterVal);
+
+      if (res && res.error) {
+        setMpSetterAiMessage("儲存難度至房間失敗：" + (res.error.message || "資料庫更新錯誤"), true);
+      }
+    } catch (err) {
+      setMpSetterAiMessage("儲存難度至房間失敗：" + (err && err.message ? err.message : "連線錯誤"), true);
+    } finally {
+      mpSetterDiffSaving = false;
+    }
+  }
+
+  function selectMpSetterDifficulty(level, skipSave) {
+    var valid = (level === "beginner" || level === "wise" || level === "expert" || level === "devil");
+    var prevLevel = mpSetterDifficulty;
+    var isSameValidDifficulty = valid && prevLevel === level;
+    var isHostChangedDifficulty = valid && !skipSave && prevLevel !== null && prevLevel !== level;
+
+    // 重新點選同一個難度時，保留現有方程式及按鈕狀態
+    if (isSameValidDifficulty && !skipSave) {
+      return;
+    }
+
+    mpSetterDifficulty = valid ? level : null;
+
+    if (valid && prevLevel !== level) {
+      mpSetterHasGenerated = false;
+    }
+
+    for (var i = 0; i < mpSetterDiffCards.length; i++) {
+      var isMatch = valid && mpSetterDiffCards[i].getAttribute("data-difficulty") === mpSetterDifficulty;
+      mpSetterDiffCards[i].classList.toggle("selected", isMatch);
+      mpSetterDiffCards[i].setAttribute("aria-pressed", isMatch ? "true" : "false");
+    }
+
+    if (isHostChangedDifficulty) {
+      secretCells.clear();
+      mpSetterHasGenerated = false;
+      if ($("startBtn")) {
+        $("startBtn").disabled = true;
+      }
+      if ($("setupMsg") && $("setupMsg").getAttribute("data-mp-wait-warning") !== "1") {
+        $("setupMsg").textContent = "";
+        $("setupMsg").className = "message";
+      }
+    }
+
+    if ($("mpSetterAiGenBtn")) {
+      $("mpSetterAiGenBtn").disabled = !valid;
+    }
+    if ($("mpSetterAiRegenBtn")) {
+      $("mpSetterAiRegenBtn").disabled = !(valid && mpSetterHasGenerated);
+    }
+
+    if (isHostChangedDifficulty) {
+      setMpSetterAiMessage("已更改難度，請重新生成方程式或手動輸入新答案。", false);
+    } else {
+      setMpSetterAiMessage("", false);
+    }
+
+    if (valid && activeRoomCode && isRoomHost && mpCurrentScreen === "mp_setting") {
+      activeRoomDifficulty = mpSetterDifficulty;
+      if (!skipSave) {
+        saveMpSetterDifficultyToRoom(mpSetterDifficulty);
+      }
+    }
+  }
+
+  function generateMpSetterAiEquation(isRegenerate) {
+    if (!isRoomHost || mpCurrentScreen !== "mp_setting") return;
+    if (!mpSetterDifficulty) {
+      setMpSetterAiMessage("請先選擇方程式難度，才可使用 AI 生成方程式。", true);
+      return;
+    }
+
+    var currentText = secretCells.text();
+    var generatedEq = "";
+    var lastError = "";
+    var maxDistinctTries = isRegenerate ? 6 : 1;
+
+    for (var t = 0; t < maxDistinctTries; t++) {
+      try {
+        var candidate = generateComputerEquation(mpSetterDifficulty);
+        var fmtRes = validateEquationFormat(candidate);
+        var mathOpts = (mpSetterDifficulty === "beginner") ? { noNegativeIntermediate: true } : null;
+        var mathRes = validateEquationMath(candidate, mathOpts);
+        var diffRes = validateDifficulty(candidate, mpSetterDifficulty);
+
+        if (!fmtRes.ok) {
+          lastError = formatStepBValidationError(fmtRes.reason, mpSetterDifficulty);
+          continue;
+        }
+        if (!mathRes.ok) {
+          lastError = formatStepBValidationError(mathRes.reason, mpSetterDifficulty);
+          continue;
+        }
+        if (!diffRes.ok) {
+          lastError = formatStepBValidationError(diffRes.reason, mpSetterDifficulty);
+          continue;
+        }
+
+        generatedEq = candidate;
+        if (!isRegenerate || candidate !== currentText) {
+          break;
+        }
+      } catch (err) {
+        lastError = (err && err.message) ? err.message : "生成失敗";
+      }
+    }
+
+    if (!generatedEq) {
+      setMpSetterAiMessage("未能生成符合難度的有效方程式，請重試。" + (lastError ? "（" + lastError + "）" : ""), true);
+      return;
+    }
+
+    // 只更新房主本地 9 格預覽，絕不提前寫入 Supabase secret_equation
+    secretCells.setText(generatedEq);
+    mpSetterHasGenerated = true;
+    if ($("mpSetterAiRegenBtn")) {
+      $("mpSetterAiRegenBtn").disabled = false;
+    }
+    $("setupMsg").textContent = "";
+    $("setupMsg").className = "message";
+    setMpSetterAiMessage(
+      (isRegenerate ? "🔄 已重新生成「" : "🤖 已生成「") +
+      formatDifficultyLabel(mpSetterDifficulty) +
+      "」方程式，滿意後請按「完成出題」，或直接手動修改。",
+      false
+    );
+  }
+
+  for (var msd = 0; msd < mpSetterDiffCards.length; msd++) {
+    (function (card) {
+      card.onclick = function () {
+        if (!isRoomHost || mpCurrentScreen !== "mp_setting") return;
+        selectMpSetterDifficulty(card.getAttribute("data-difficulty"), false);
+      };
+    })(mpSetterDiffCards[msd]);
+  }
+
+  if ($("mpSetterAiGenBtn")) {
+    $("mpSetterAiGenBtn").onclick = function () {
+      if ($("mpSetterAiGenBtn").disabled) return;
+      generateMpSetterAiEquation(false);
+    };
+  }
+
+  if ($("mpSetterAiRegenBtn")) {
+    $("mpSetterAiRegenBtn").onclick = function () {
+      if ($("mpSetterAiRegenBtn").disabled) return;
+      generateMpSetterAiEquation(true);
     };
   }
 
@@ -3497,6 +3789,9 @@
     $("setupDesc").textContent = "請 " + setterLabel + " 用下面嘅按鈕，喺 9 個格入面逐格填一個字（可用 0 至 9 及 + - * / ^ =），建立一條成立嘅 9 字符方程式，完成後按「完成出題」。";
     $("setupPanel").classList.remove("hidden");
     if ($("mpSetupPlayersBox")) $("mpSetupPlayersBox").classList.add("hidden");
+    if ($("mpSetterAiBox")) $("mpSetterAiBox").classList.add("hidden");
+    mpSetterHasGenerated = false;
+    selectMpSetterDifficulty(null, true);
     setActive(secretCells);
     secretCells.clear();
     secretCells.disable(false);
@@ -3697,14 +3992,19 @@
       var filterCol = activeRoomId ? "id" : "room_code";
       var filterVal = activeRoomId ? activeRoomId : activeRoomCode;
 
+      var secretPayload = {
+        secret_equation: equationText,
+        status: "question_ready"
+      };
+      if (mpSetterDifficulty) {
+        secretPayload.difficulty = mpSetterDifficulty;
+      }
+
       var res = await client
         .from("rooms")
-        .update({
-          secret_equation: equationText,
-          status: "question_ready"
-        })
+        .update(secretPayload)
         .eq(filterCol, filterVal)
-        .select("id, room_code, mode, player_count, players, setter_name, secret_equation, status, guesses")
+        .select("id, room_code, mode, difficulty, player_count, players, setter_name, secret_equation, status, guesses")
         .maybeSingle();
 
       if (res.error) {
@@ -3734,14 +4034,44 @@
   $("startBtn").onclick = function () {
     if (!secretCells.isFull()) return;
     var text = secretCells.text();
+
+    if (activeRoomCode && isRoomHost && mpCurrentScreen === "mp_setting") {
+      if (mpSetterDifficulty) {
+        var fmtRes = validateEquationFormat(text);
+        if (!fmtRes.ok) {
+          $("setupMsg").textContent = formatStepBValidationError(fmtRes.reason, mpSetterDifficulty);
+          $("setupMsg").className = "message error";
+          return;
+        }
+        var mathOpts = (mpSetterDifficulty === "beginner") ? { noNegativeIntermediate: true } : null;
+        var mathRes = validateEquationMath(text, mathOpts);
+        if (!mathRes.ok) {
+          $("setupMsg").textContent = formatStepBValidationError(mathRes.reason, mpSetterDifficulty);
+          $("setupMsg").className = "message error";
+          return;
+        }
+        var diffRes = validateDifficulty(text, mpSetterDifficulty);
+        if (!diffRes.ok) {
+          $("setupMsg").textContent = formatStepBValidationError(diffRes.reason, mpSetterDifficulty);
+          $("setupMsg").className = "message error";
+          return;
+        }
+      } else {
+        var mpProblem = checkEquation(text);
+        if (mpProblem) {
+          $("setupMsg").textContent = mpProblem;
+          $("setupMsg").className = "message error";
+          return;
+        }
+      }
+      submitMultiplayerSecretEquation(text);
+      return;
+    }
+
     var problem = checkEquation(text);
     if (problem) {
       $("setupMsg").textContent = problem;
       $("setupMsg").className = "message error";
-      return;
-    }
-    if (activeRoomCode && isRoomHost && mpCurrentScreen === "mp_setting") {
-      submitMultiplayerSecretEquation(text);
       return;
     }
     $("setupMsg").textContent = "";
