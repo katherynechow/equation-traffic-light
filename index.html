@@ -2352,7 +2352,7 @@
     $("createRoomBtn").classList.toggle("selected", false);
     $("joinRoomBtn").classList.toggle("selected", true);
     toggleCreateRoomBox(false);
-    if (selectedMode === "player") {
+    if (selectedMode === "player" || (selectedMode === "computer" && selectedComputerGameType === "multi")) {
       toggleJoinRoomBox(false);
       showMultiplayerJoinRoomPanel();
       return;
