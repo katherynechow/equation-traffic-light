@@ -664,6 +664,7 @@
     <div class="game-meta-bar">
       <div class="active-mode-tag" id="activeModeLabel">模式：👤 玩家出題</div>
       <div class="active-mode-tag hidden" id="activeSetterLabel">出題玩家：玩家 A</div>
+      <div class="active-mode-tag hidden" id="activeDifficultyLabel"></div>
     </div>
     <h2>估答案</h2>
     <p>時間 <span id="timer">00:00</span> &nbsp; 猜測次數 <strong id="count">0</strong></p>
@@ -775,6 +776,7 @@
   var activeRoomId = "";
   var activeRoomCode = "";
   var activeRoomMode = "";
+  var activeRoomDifficulty = "";
   var isRoomHost = false;
   var activeRoomStatus = "";
   var mpStartInFlight = false;
@@ -1076,6 +1078,9 @@
       $("activeSetterLabel").textContent = "";
       $("activeSetterLabel").classList.add("hidden");
     }
+    var screenDiff = (roomData && roomData.difficulty) ? String(roomData.difficulty) : activeRoomDifficulty;
+    if (screenDiff) activeRoomDifficulty = screenDiff;
+    updateGameDifficultyLabel(selectedMode, screenDiff);
 
     $("gamePanel").classList.remove("hidden");
     syncBoardVisibilityForMode();
@@ -1330,6 +1335,10 @@
     var isStarted = isPlaying || isQuestionReady || isFinished;
     var roomMode = (roomData && roomData.mode) ? String(roomData.mode) : (activeRoomMode || selectedMode || "player");
     activeRoomMode = roomMode;
+    var roomDifficulty = (roomData && roomData.difficulty) ? String(roomData.difficulty) : activeRoomDifficulty;
+    if (roomData && roomData.difficulty) {
+      activeRoomDifficulty = String(roomData.difficulty);
+    }
     var roomSetterName = (roomData && roomData.setter_name) ? String(roomData.setter_name) : (selectedSetter || "");
     var resolvedPlayerName = currentPlayerName || (playerNames && playerNames[0]) || (isRoomHost ? roomSetterName : "");
     currentPlayerName = resolvedPlayerName;
@@ -1433,9 +1442,17 @@
     var countText = (joinedPlayerCount > 0 ? joinedPlayerCount : 1) + " / " + (maxPlayerCount || "-");
     var modeText = roomMode ? formatRoomModeLabel(roomMode) : "-";
 
+    var diffLabelText = (roomMode === "computer") ? formatDifficultyLabel(roomDifficulty) : "";
+    var diffHtmlLine = diffLabelText
+      ? "<div>方程式難度：<strong>" + diffLabelText + "</strong></div>"
+      : "";
+
     $("mpRoomMetaText").innerHTML =
       "<div>Room Code：<strong>" + activeRoomCode + "</strong>｜身份：<strong>" + myIdentityLabel + "</strong></div>" +
-      "<div>目前玩家：" + countText + "｜遊戲模式：" + modeText + "</div>";
+      "<div>目前玩家：" + countText + "｜遊戲模式：" + modeText + "</div>" +
+      diffHtmlLine;
+
+    updateGameDifficultyLabel(roomMode, roomDifficulty);
 
     var banner = $("mpRoomStartedBanner");
     if (isFinished) {
@@ -1606,8 +1623,8 @@
 
     try {
       var selectCols = isRoomHost
-        ? "id, room_code, mode, player_count, players, setter_name, secret_equation, status, guesses"
-        : "id, room_code, mode, player_count, players, setter_name, status, guesses";
+        ? "id, room_code, mode, difficulty, player_count, players, setter_name, secret_equation, status, guesses"
+        : "id, room_code, mode, difficulty, player_count, players, setter_name, status, guesses";
       var query = client
         .from("rooms")
         .select(selectCols);
@@ -1731,7 +1748,7 @@
       var updatePayload = { status: "playing" };
 
       if (currentRoomMode === "computer") {
-        var mpDifficulty = difficulty;
+        var mpDifficulty = activeRoomDifficulty || difficulty;
         if (mpDifficulty !== "beginner" && mpDifficulty !== "wise" && mpDifficulty !== "expert" && mpDifficulty !== "devil") {
           setMpStartError("未能讀取房間難度設定，請重新建立房間或重試。");
           hostBtn.disabled = false;
@@ -1769,7 +1786,7 @@
         .from("rooms")
         .update(updatePayload)
         .eq(filterCol, filterVal)
-        .select("id, room_code, mode, player_count, players, setter_name, status, guesses")
+        .select("id, room_code, mode, difficulty, player_count, players, setter_name, status, guesses")
         .maybeSingle();
 
       var errText = updateRes.error ? (updateRes.error.message || String(updateRes.error)) : "null";
@@ -1783,8 +1800,8 @@
       }
 
       var verifySelectCols = (currentRoomMode === "computer")
-        ? "id, room_code, mode, player_count, players, setter_name, secret_equation, status, guesses"
-        : "id, room_code, mode, player_count, players, setter_name, status, guesses";
+        ? "id, room_code, mode, difficulty, player_count, players, setter_name, secret_equation, status, guesses"
+        : "id, room_code, mode, difficulty, player_count, players, setter_name, status, guesses";
 
       var dbRes = await client
         .from("rooms")
@@ -1879,6 +1896,8 @@
       activeRoomId = "";
       activeRoomCode = "";
       activeRoomMode = "";
+      activeRoomDifficulty = "";
+      updateGameDifficultyLabel("", "");
       isRoomHost = false;
       activeRoomStatus = "";
       mpStartInFlight = false;
@@ -2024,6 +2043,7 @@
           {
             room_code: roomCode,
             mode: modeToSave,
+            difficulty: modeToSave === "computer" ? (difficulty || null) : null,
             player_count: countNum,
             players: playersToSave,
             setter_name: setterToSave,
@@ -2037,6 +2057,9 @@
         showCreateError("Supabase 連線失敗：" + (res.error.message || "未能建立房間紀錄"));
       } else {
         var createdCode = (res.data && res.data.room_code) ? res.data.room_code : roomCode;
+        activeRoomDifficulty = (res.data && res.data.difficulty)
+          ? String(res.data.difficulty)
+          : (modeToSave === "computer" ? (difficulty || "") : "");
         mpMyPlayerId = hostPlayerId;
         currentPlayerName = hostNameToSave;
         isRoomHost = true;
@@ -2100,6 +2123,28 @@
     if (modeVal === "computer") return "🤖 電腦出題";
     if (modeVal === "player") return "👤 玩家出題";
     return modeVal || "未指定";
+  }
+
+  function formatDifficultyLabel(diffVal) {
+    var d = String(diffVal || "").toLowerCase();
+    if (d === "beginner") return "🌱 新手｜容易・基本運算";
+    if (d === "wise") return "🧠 智者｜中等・更多運算";
+    if (d === "expert") return "🔥 高手｜困難・多步計算";
+    if (d === "devil") return "👹 魔王｜極難・高難度挑戰";
+    return "";
+  }
+
+  function updateGameDifficultyLabel(roomMode, diffVal) {
+    var el = $("activeDifficultyLabel");
+    if (!el) return;
+    var label = (roomMode === "computer") ? formatDifficultyLabel(diffVal) : "";
+    if (label) {
+      el.textContent = "方程式難度：" + label;
+      el.classList.remove("hidden");
+    } else {
+      el.textContent = "";
+      el.classList.add("hidden");
+    }
   }
 
   async function joinRoomByCode() {
@@ -2214,7 +2259,7 @@
           .from("rooms")
           .update({ players: updatedPlayers })
           .eq("room_code", joinedCode)
-          .select("id, room_code, mode, player_count, players, setter_name, status, guesses")
+          .select("id, room_code, mode, difficulty, player_count, players, setter_name, status, guesses")
           .maybeSingle();
         if (nameUpdRes && !nameUpdRes.error && nameUpdRes.data && Array.isArray(nameUpdRes.data.players)) {
           finalPlayers = nameUpdRes.data.players;
@@ -2229,6 +2274,7 @@
       activeRoomData.room_code = joinedCode;
       activeRoomData.players = finalPlayers;
       activeRoomData.player_count = maxCap;
+      activeRoomDifficulty = activeRoomData.difficulty ? String(activeRoomData.difficulty) : "";
 
       mpMyPlayerId = resolvedPlayerId;
       currentPlayerName = resolvedName;
@@ -3619,6 +3665,7 @@
       $("activeSetterLabel").textContent = "";
       $("activeSetterLabel").classList.add("hidden");
     }
+    updateGameDifficultyLabel("", "");
 
     $("gamePanel").classList.remove("hidden");
     if ($("mpGamePlayersBox")) $("mpGamePlayersBox").classList.add("hidden");
@@ -3986,8 +4033,8 @@
     if (!client || typeof client.from !== "function") return;
 
     var selectCols = savedIdentity.isHost
-      ? "id, room_code, mode, player_count, players, setter_name, secret_equation, status, guesses"
-      : "id, room_code, mode, player_count, players, setter_name, status, guesses";
+      ? "id, room_code, mode, difficulty, player_count, players, setter_name, secret_equation, status, guesses"
+      : "id, room_code, mode, difficulty, player_count, players, setter_name, status, guesses";
 
     try {
       var res = await client
@@ -4027,6 +4074,11 @@
 
       activeRoomId = roomData.id ? String(roomData.id) : "";
       activeRoomCode = restoredCode;
+      activeRoomMode = roomData.mode ? String(roomData.mode) : "";
+      activeRoomDifficulty = roomData.difficulty ? String(roomData.difficulty) : "";
+      if (restoredIsHost && activeRoomDifficulty) {
+        difficulty = activeRoomDifficulty;
+      }
       mpMyPlayerId = String(matchedPlayer.playerId);
       currentPlayerName = restoredName;
       isRoomHost = restoredIsHost;
