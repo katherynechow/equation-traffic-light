@@ -471,6 +471,51 @@
     <div class="message" id="mpCreateDifficultyMsg" aria-live="polite"></div>
   </section>
 
+  <!-- 單人電腦出題：選擇方程式難度（只限「🤖 電腦出題 → 👤 單人遊戲」流程） -->
+  <section class="panel hidden" id="singleDifficultyPanel">
+    <h2>選擇方程式難度</h2>
+    <div class="game-meta-bar">
+      <div class="active-mode-tag">模式：🤖 電腦出題</div>
+      <div class="active-mode-tag">方式：👤 單人遊戲</div>
+    </div>
+    <p style="margin-bottom: 8px;">請選擇方程式難度：</p>
+    <div class="mode-cards" role="group" aria-label="單人方程式難度選項" style="grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0;">
+      <button type="button" class="mode-card single-diff-card" id="singleDiffBeginnerBtn" data-difficulty="beginner" aria-pressed="false">
+        <span class="mode-title">
+          <span>🌱 新手</span>
+          <span class="mode-badge-check">✓</span>
+        </span>
+        <p class="mode-desc">容易｜基本運算</p>
+      </button>
+      <button type="button" class="mode-card single-diff-card" id="singleDiffWiseBtn" data-difficulty="wise" aria-pressed="false">
+        <span class="mode-title">
+          <span>🧠 智者</span>
+          <span class="mode-badge-check">✓</span>
+        </span>
+        <p class="mode-desc">中等｜更多運算</p>
+      </button>
+      <button type="button" class="mode-card single-diff-card" id="singleDiffExpertBtn" data-difficulty="expert" aria-pressed="false">
+        <span class="mode-title">
+          <span>🔥 高手</span>
+          <span class="mode-badge-check">✓</span>
+        </span>
+        <p class="mode-desc">困難｜多步計算</p>
+      </button>
+      <button type="button" class="mode-card single-diff-card" id="singleDiffDevilBtn" data-difficulty="devil" aria-pressed="false">
+        <span class="mode-title">
+          <span>👹 魔王</span>
+          <span class="mode-badge-check">✓</span>
+        </span>
+        <p class="mode-desc">極難｜高難度挑戰</p>
+      </button>
+    </div>
+    <div class="buttons">
+      <button type="button" id="singleDiffStartBtn" disabled>開始遊戲</button>
+      <button type="button" id="singleDiffBackBtn" class="alt">返回上一頁</button>
+    </div>
+    <div class="message" id="singleDifficultyMsg" aria-live="polite"></div>
+  </section>
+
   <!-- 加入多人房間設定頁（只限「👤 玩家出題 → 加入房間」流程） -->
   <section class="panel hidden" id="mpJoinRoomPanel">
     <h2>加入多人房間</h2>
@@ -720,7 +765,8 @@
   var selectedPlayerCount = "2"; // "2" 至 "8"，預設 2 位
   var mpCreateRoomStep = 0; // 0 = 非建立流程, 1 = 選擇玩家人數, 2 = 設定房主, 3 = 選擇方程式難度
   var mpCreateRoomHostName = ""; // 暫存建立房間的房主名稱
-  var difficulty = null; // "beginner", "wise", "expert", "devil", 或 null
+  var difficulty = null; // "beginner", "wise", "expert", "devil", 或 null（多人建立房間專用）
+  var singleDifficulty = null; // "beginner", "wise", "expert", "devil", 或 null（單人電腦出題專用）
   var playerNames = []; // 保存玩家自訂或預設名稱
   var selectedSetter = ""; // 目前選中嘅出題玩家名稱
 
@@ -2871,6 +2917,7 @@
     $("playerCountPanel").classList.add("hidden");
     if ($("mpCreateHostPanel")) $("mpCreateHostPanel").classList.add("hidden");
     if ($("mpCreateDifficultyPanel")) $("mpCreateDifficultyPanel").classList.add("hidden");
+    if ($("singleDifficultyPanel")) $("singleDifficultyPanel").classList.add("hidden");
     if ($("mpJoinRoomPanel")) $("mpJoinRoomPanel").classList.add("hidden");
     if ($("mpWaitingRoomPanel")) $("mpWaitingRoomPanel").classList.add("hidden");
     $("playerNamesPanel").classList.add("hidden");
@@ -2930,7 +2977,10 @@
   $("modePlayerBtn").onclick = function () { selectMode("player"); };
   $("modeComputerBtn").onclick = function () { selectMode("computer"); };
   if ($("computerSingleBtn")) {
-    $("computerSingleBtn").onclick = function () { selectComputerGameType("single"); };
+    $("computerSingleBtn").onclick = function () {
+      selectComputerGameType("single");
+      showSingleDifficultySelection();
+    };
   }
   if ($("computerMultiBtn")) {
     $("computerMultiBtn").onclick = function () { selectComputerGameType("multi"); };
@@ -3038,6 +3088,82 @@
         selectDifficulty(card.getAttribute("data-difficulty"));
       };
     })(diffCards[d]);
+  }
+
+  var singleDiffCards = document.querySelectorAll(".single-diff-card");
+  function selectSingleDifficulty(level) {
+    var valid = (level === "beginner" || level === "wise" || level === "expert" || level === "devil");
+    singleDifficulty = valid ? level : null;
+    for (var i = 0; i < singleDiffCards.length; i++) {
+      var isMatch = valid && singleDiffCards[i].getAttribute("data-difficulty") === singleDifficulty;
+      singleDiffCards[i].classList.toggle("selected", isMatch);
+      singleDiffCards[i].setAttribute("aria-pressed", isMatch ? "true" : "false");
+    }
+    if ($("singleDiffStartBtn")) {
+      $("singleDiffStartBtn").disabled = !valid;
+    }
+    if ($("singleDifficultyMsg")) {
+      $("singleDifficultyMsg").textContent = "";
+      $("singleDifficultyMsg").className = "message";
+    }
+  }
+
+  for (var sd = 0; sd < singleDiffCards.length; sd++) {
+    (function (card) {
+      card.onclick = function () {
+        selectSingleDifficulty(card.getAttribute("data-difficulty"));
+      };
+    })(singleDiffCards[sd]);
+  }
+
+  function showSingleDifficultySelection() {
+    selectSingleDifficulty(null);
+    hideAllPanels();
+    if ($("singleDifficultyPanel")) {
+      $("singleDifficultyPanel").classList.remove("hidden");
+    }
+    setActive(null);
+  }
+
+  if ($("singleDiffStartBtn")) {
+    $("singleDiffStartBtn").onclick = function () {
+      if ($("singleDiffStartBtn").disabled || !singleDifficulty) {
+        if ($("singleDifficultyMsg")) {
+          $("singleDifficultyMsg").textContent = "請先選擇方程式難度。";
+          $("singleDifficultyMsg").className = "message error";
+        }
+        return;
+      }
+      try {
+        var generatedEq = generateComputerEquation(singleDifficulty);
+        var fmtCheck = validateEquationFormat(generatedEq);
+        if (!fmtCheck || !fmtCheck.ok) {
+          throw new Error("產生的方程式格式無效");
+        }
+        if ($("singleDifficultyMsg")) {
+          $("singleDifficultyMsg").textContent = "";
+          $("singleDifficultyMsg").className = "message";
+        }
+        startGame(generatedEq);
+      } catch (err) {
+        if ($("singleDifficultyMsg")) {
+          $("singleDifficultyMsg").textContent =
+            "未能產生有效方程式，請重試或選擇其他難度。" +
+            (err && err.message ? "（" + err.message + "）" : "");
+          $("singleDifficultyMsg").className = "message error";
+        }
+      }
+    };
+  }
+
+  if ($("singleDiffBackBtn")) {
+    $("singleDiffBackBtn").onclick = function () {
+      selectSingleDifficulty(null);
+      hideAllPanels();
+      $("modePanel").classList.remove("hidden");
+      selectMode("computer");
+      setActive(null);
+    };
   }
 
   function showMultiplayerCreateDifficultyStep() {
@@ -3250,6 +3376,7 @@
     playerNames = [];
     selectPlayerCount("2");
     selectSetter("");
+    selectSingleDifficulty(null);
     hideAllPanels();
     $("randomBtn").classList.remove("hidden");
     $("backSetterBtn").textContent = "返回選擇出題玩家";
@@ -3266,7 +3393,7 @@
 
   $("modeStartBtn").onclick = function () {
     if (selectedMode !== "computer" || selectedComputerGameType !== "single") return;
-    startGame(randomEquation());
+    showSingleDifficultySelection();
   };
 
   $("playerCountNextBtn").onclick = function () {
