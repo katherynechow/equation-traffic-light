@@ -2331,7 +2331,7 @@
     if ($("createRoomBtn").disabled) return;
     $("createRoomBtn").classList.toggle("selected", true);
     $("joinRoomBtn").classList.toggle("selected", false);
-    if (selectedMode === "player") {
+    if (selectedMode === "player" || (selectedMode === "computer" && selectedComputerGameType === "multi")) {
       toggleJoinRoomBox(false);
       toggleCreateRoomBox(false);
       selectedPlayerCount = "2";
