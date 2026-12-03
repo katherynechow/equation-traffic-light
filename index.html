@@ -426,6 +426,51 @@
     <div class="message" id="mpCreateHostMsg" aria-live="polite"></div>
   </section>
 
+  <!-- 建立多人房間 Step 3：選擇方程式難度（只限「🤖 電腦出題 → 👥 多人遊戲 → 建立多人房間」流程） -->
+  <section class="panel hidden" id="mpCreateDifficultyPanel">
+    <h2>選擇方程式難度</h2>
+    <div class="game-meta-bar">
+      <div class="active-mode-tag" id="mpCreateDiffCountTag">👥 2 位玩家</div>
+      <div class="active-mode-tag" id="mpCreateDiffHostTag">房主：</div>
+    </div>
+    <p style="margin-bottom: 8px;">請選擇方程式難度：</p>
+    <div class="mode-cards" role="group" aria-label="方程式難度選項" style="grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0;">
+      <button type="button" class="mode-card diff-card" id="diffBeginnerBtn" data-difficulty="beginner" aria-pressed="false">
+        <span class="mode-title">
+          <span>🌱 新手</span>
+          <span class="mode-badge-check">✓</span>
+        </span>
+        <p class="mode-desc">容易｜基本運算</p>
+      </button>
+      <button type="button" class="mode-card diff-card" id="diffWiseBtn" data-difficulty="wise" aria-pressed="false">
+        <span class="mode-title">
+          <span>🧠 智者</span>
+          <span class="mode-badge-check">✓</span>
+        </span>
+        <p class="mode-desc">中等｜更多運算</p>
+      </button>
+      <button type="button" class="mode-card diff-card" id="diffExpertBtn" data-difficulty="expert" aria-pressed="false">
+        <span class="mode-title">
+          <span>🔥 高手</span>
+          <span class="mode-badge-check">✓</span>
+        </span>
+        <p class="mode-desc">困難｜多步計算</p>
+      </button>
+      <button type="button" class="mode-card diff-card" id="diffDevilBtn" data-difficulty="devil" aria-pressed="false">
+        <span class="mode-title">
+          <span>👹 魔王</span>
+          <span class="mode-badge-check">✓</span>
+        </span>
+        <p class="mode-desc">極難｜高難度挑戰</p>
+      </button>
+    </div>
+    <div class="buttons">
+      <button type="button" id="mpConfirmCreateRoomWithDiffBtn" disabled>確認建立房間</button>
+      <button type="button" id="mpCreateDifficultyBackBtn" class="alt">返回上一頁</button>
+    </div>
+    <div class="message" id="mpCreateDifficultyMsg" aria-live="polite"></div>
+  </section>
+
   <!-- 加入多人房間設定頁（只限「👤 玩家出題 → 加入房間」流程） -->
   <section class="panel hidden" id="mpJoinRoomPanel">
     <h2>加入多人房間</h2>
@@ -673,8 +718,9 @@
   var selectedMode = ""; // "player" 或 "computer"
   var selectedComputerGameType = null; // "single", "multi", 或 null
   var selectedPlayerCount = "2"; // "2" 至 "8"，預設 2 位
-  var mpCreateRoomStep = 0; // 0 = 非建立流程, 1 = 選擇玩家人數, 2 = 設定房主
-  var mpCreateRoomHostName = ""; // 暫存兩步式建立房間的房主名稱
+  var mpCreateRoomStep = 0; // 0 = 非建立流程, 1 = 選擇玩家人數, 2 = 設定房主, 3 = 選擇方程式難度
+  var mpCreateRoomHostName = ""; // 暫存建立房間的房主名稱
+  var difficulty = null; // "beginner", "wise", "expert", "devil", 或 null
   var playerNames = []; // 保存玩家自訂或預設名稱
   var selectedSetter = ""; // 目前選中嘅出題玩家名稱
 
@@ -1762,10 +1808,23 @@
 
   async function createMultiplayerRoom() {
     var btn = $("createRoomBtn");
-    var isTwoStepCreate = (mpCreateRoomStep === 2);
-    var confirmBtn = isTwoStepCreate ? $("mpConfirmCreateRoomBtn") : $("confirmCreateRoomBtn");
-    var stepMsgEl = isTwoStepCreate ? $("mpCreateHostMsg") : null;
+    var isDifficultyStep = (mpCreateRoomStep === 3);
+    var isTwoStepCreate = (mpCreateRoomStep === 2 || isDifficultyStep);
+    var confirmBtn = isDifficultyStep
+      ? $("mpConfirmCreateRoomWithDiffBtn")
+      : (isTwoStepCreate ? $("mpConfirmCreateRoomBtn") : $("confirmCreateRoomBtn"));
+    var stepMsgEl = isDifficultyStep
+      ? $("mpCreateDifficultyMsg")
+      : (isTwoStepCreate ? $("mpCreateHostMsg") : null);
     var client = supabaseClient || initSupabaseClient();
+
+    if (isDifficultyStep && !difficulty) {
+      if (stepMsgEl) {
+        stepMsgEl.textContent = "請先選擇方程式難度。";
+        stepMsgEl.className = "message error";
+      }
+      return;
+    }
 
     function showCreateError(msgText) {
       if (stepMsgEl) {
@@ -1855,6 +1914,7 @@
           mpCreateRoomHostName = "";
           if ($("mpCreateHostNameInput")) $("mpCreateHostNameInput").value = "";
           if ($("mpCreateHostMsg")) $("mpCreateHostMsg").textContent = "";
+          if ($("mpCreateDifficultyMsg")) $("mpCreateDifficultyMsg").textContent = "";
         }
         toggleCreateRoomBox(false);
         showMultiplayerWaitingRoom(modeToSave);
@@ -2263,6 +2323,7 @@
     $("modePanel").classList.add("hidden");
     $("playerCountPanel").classList.add("hidden");
     if ($("mpCreateHostPanel")) $("mpCreateHostPanel").classList.add("hidden");
+    if ($("mpCreateDifficultyPanel")) $("mpCreateDifficultyPanel").classList.add("hidden");
     if ($("mpJoinRoomPanel")) $("mpJoinRoomPanel").classList.add("hidden");
     if ($("mpWaitingRoomPanel")) $("mpWaitingRoomPanel").classList.add("hidden");
     $("playerNamesPanel").classList.add("hidden");
@@ -2335,6 +2396,7 @@
       toggleJoinRoomBox(false);
       toggleCreateRoomBox(false);
       selectedPlayerCount = "2";
+      selectDifficulty(null);
       mpCreateRoomStep = 1;
       showPlayerCountSelection();
       return;
@@ -2405,6 +2467,50 @@
     }
   }
 
+  var diffCards = document.querySelectorAll(".diff-card");
+  function selectDifficulty(level) {
+    var valid = (level === "beginner" || level === "wise" || level === "expert" || level === "devil");
+    difficulty = valid ? level : null;
+    for (var i = 0; i < diffCards.length; i++) {
+      var isMatch = valid && diffCards[i].getAttribute("data-difficulty") === difficulty;
+      diffCards[i].classList.toggle("selected", isMatch);
+      diffCards[i].setAttribute("aria-pressed", isMatch ? "true" : "false");
+    }
+    if ($("mpConfirmCreateRoomWithDiffBtn")) {
+      $("mpConfirmCreateRoomWithDiffBtn").disabled = !valid;
+    }
+    if ($("mpCreateDifficultyMsg")) {
+      $("mpCreateDifficultyMsg").textContent = "";
+      $("mpCreateDifficultyMsg").className = "message";
+    }
+  }
+
+  for (var d = 0; d < diffCards.length; d++) {
+    (function (card) {
+      card.onclick = function () {
+        selectDifficulty(card.getAttribute("data-difficulty"));
+      };
+    })(diffCards[d]);
+  }
+
+  function showMultiplayerCreateDifficultyStep() {
+    var countNum = parseInt(selectedPlayerCount, 10);
+    if (!(countNum >= 2 && countNum <= 8)) return;
+    mpCreateRoomStep = 3;
+    hideAllPanels();
+    if ($("mpCreateDiffCountTag")) {
+      $("mpCreateDiffCountTag").textContent = "👥 " + countNum + " 位玩家";
+    }
+    if ($("mpCreateDiffHostTag")) {
+      $("mpCreateDiffHostTag").textContent = "房主：" + (mpCreateRoomHostName || "");
+    }
+    selectDifficulty(difficulty);
+    if ($("mpCreateDifficultyPanel")) {
+      $("mpCreateDifficultyPanel").classList.remove("hidden");
+    }
+    setActive(null);
+  }
+
   function showMultiplayerCreateHostStep() {
     var countNum = parseInt(selectedPlayerCount, 10);
     if (!(countNum >= 2 && countNum <= 8)) return;
@@ -2415,6 +2521,10 @@
     }
     if ($("mpCreateHostNameInput")) {
       $("mpCreateHostNameInput").value = mpCreateRoomHostName || "";
+    }
+    if ($("mpConfirmCreateRoomBtn")) {
+      var isComputerMulti = (selectedMode === "computer" && selectedComputerGameType === "multi");
+      $("mpConfirmCreateRoomBtn").textContent = isComputerMulti ? "下一步" : "確認建立房間";
     }
     if ($("mpCreateHostMsg")) {
       $("mpCreateHostMsg").textContent = "";
@@ -2432,10 +2542,15 @@
   function resetCreateRoomFlowState() {
     mpCreateRoomStep = 0;
     mpCreateRoomHostName = "";
+    selectDifficulty(null);
     if ($("mpCreateHostNameInput")) $("mpCreateHostNameInput").value = "";
     if ($("mpCreateHostMsg")) {
       $("mpCreateHostMsg").textContent = "";
       $("mpCreateHostMsg").className = "message";
+    }
+    if ($("mpCreateDifficultyMsg")) {
+      $("mpCreateDifficultyMsg").textContent = "";
+      $("mpCreateDifficultyMsg").className = "message";
     }
     if ($("createRoomBtn")) $("createRoomBtn").classList.toggle("selected", false);
     if ($("joinRoomBtn")) $("joinRoomBtn").classList.toggle("selected", false);
@@ -2638,6 +2753,23 @@
 
   if ($("mpConfirmCreateRoomBtn")) {
     $("mpConfirmCreateRoomBtn").onclick = function () {
+      if (selectedMode === "computer" && selectedComputerGameType === "multi") {
+        var hostInput = $("mpCreateHostNameInput");
+        var hostName = hostInput ? String(hostInput.value || "").trim() : "";
+        if (!hostName) {
+          if ($("mpCreateHostMsg")) {
+            $("mpCreateHostMsg").textContent = "請輸入房主玩家名稱（1–12 個字）。";
+            $("mpCreateHostMsg").className = "message error";
+          }
+          if (hostInput) hostInput.focus();
+          return;
+        }
+        if (hostName.length > 12) hostName = hostName.slice(0, 12);
+        mpCreateRoomHostName = hostName;
+        if (hostInput) hostInput.value = hostName;
+        showMultiplayerCreateDifficultyStep();
+        return;
+      }
       createMultiplayerRoom();
     };
   }
@@ -2646,6 +2778,19 @@
     $("mpCreateHostBackBtn").onclick = function () {
       mpCreateRoomStep = 1;
       showPlayerCountSelection();
+    };
+  }
+
+  if ($("mpConfirmCreateRoomWithDiffBtn")) {
+    $("mpConfirmCreateRoomWithDiffBtn").onclick = function () {
+      if ($("mpConfirmCreateRoomWithDiffBtn").disabled || !difficulty) return;
+      createMultiplayerRoom();
+    };
+  }
+
+  if ($("mpCreateDifficultyBackBtn")) {
+    $("mpCreateDifficultyBackBtn").onclick = function () {
+      showMultiplayerCreateHostStep();
     };
   }
 
