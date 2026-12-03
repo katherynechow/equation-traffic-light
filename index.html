@@ -362,6 +362,7 @@
         <button type="button" id="mpHostStartBtn" class="hidden">開始遊戲</button>
         <button type="button" id="mpLeaveRoomBtn" class="alt">離開房間同步</button>
       </div>
+      <div class="message" id="mpRoomStartMsg" aria-live="polite"></div>
 
     </div>
 
@@ -773,8 +774,10 @@
   // 多人房間狀態同步變數（polling 每 2 秒）
   var activeRoomId = "";
   var activeRoomCode = "";
+  var activeRoomMode = "";
   var isRoomHost = false;
   var activeRoomStatus = "";
+  var mpStartInFlight = false;
   var roomPollTimerId = null;
   var mpCurrentScreen = ""; // "", "mp_setting", "mp_waiting_question", "mp_question_ready"
   var currentPlayerName = "";
@@ -1325,7 +1328,8 @@
     var isQuestionReady = statusLower === "question_ready";
     var isFinished = statusLower === "finished";
     var isStarted = isPlaying || isQuestionReady || isFinished;
-    var roomMode = (roomData && roomData.mode) ? String(roomData.mode) : (selectedMode || "player");
+    var roomMode = (roomData && roomData.mode) ? String(roomData.mode) : (activeRoomMode || selectedMode || "player");
+    activeRoomMode = roomMode;
     var roomSetterName = (roomData && roomData.setter_name) ? String(roomData.setter_name) : (selectedSetter || "");
     var resolvedPlayerName = currentPlayerName || (playerNames && playerNames[0]) || (isRoomHost ? roomSetterName : "");
     currentPlayerName = resolvedPlayerName;
@@ -1495,8 +1499,12 @@
           showMultiplayerGuessingScreen(roomData);
         }
       }
+    } else if (roomMode === "computer" && isPlaying) {
+      if (mpCurrentScreen !== "mp_guessing") {
+        showMultiplayerGuessingScreen(roomData);
+      }
     } else if (isFinished) {
-      if (isRoomHost) {
+      if (roomMode === "player" && isRoomHost) {
         if (mpCurrentScreen !== "mp_question_ready") {
           showMultiplayerQuestionReady(roomData);
         }
@@ -1679,68 +1687,148 @@
     appendMpDebugLog("[MP Start] activeRoomId = " + (activeRoomId || "null"));
     appendMpDebugLog("[MP Start] activeRoomCode = " + (activeRoomCode || "null"));
 
+    if (mpStartInFlight) {
+      return;
+    }
+
+    var curStatusLower = String(activeRoomStatus || "").toLowerCase();
+    if (curStatusLower === "playing" || curStatusLower === "question_ready" || curStatusLower === "finished") {
+      return;
+    }
+
     if (!isRoomHost || (!activeRoomId && !activeRoomCode)) {
       appendMpDebugLog("[MP Start] update error = 缺少房間識別資料或非房主 (isRoomHost=" + isRoomHost + ")", true);
       return;
     }
 
+    var startMsgEl = $("mpRoomStartMsg");
+    function setMpStartError(msg) {
+      if (startMsgEl) {
+        startMsgEl.textContent = msg;
+        startMsgEl.className = "message error";
+      }
+    }
+    if (startMsgEl) {
+      startMsgEl.textContent = "";
+      startMsgEl.className = "message";
+    }
+
     var client = supabaseClient || initSupabaseClient();
     if (!client || typeof client.from !== "function") {
       appendMpDebugLog("[MP Start] update error = Supabase client 未能初始化", true);
+      setMpStartError("Supabase 連線失敗：未能初始化 client，請稍後重試。");
       return;
     }
 
     var hostBtn = $("mpHostStartBtn");
     hostBtn.disabled = true;
+    mpStartInFlight = true;
 
     try {
       var filterCol = activeRoomId ? "id" : "room_code";
       var filterVal = activeRoomId ? activeRoomId : activeRoomCode;
+      var currentRoomMode = activeRoomMode || selectedMode || "player";
+      var updatePayload = { status: "playing" };
+
+      if (currentRoomMode === "computer") {
+        var mpDifficulty = difficulty;
+        if (mpDifficulty !== "beginner" && mpDifficulty !== "wise" && mpDifficulty !== "expert" && mpDifficulty !== "devil") {
+          setMpStartError("未能讀取房間難度設定，請重新建立房間或重試。");
+          hostBtn.disabled = false;
+          return;
+        }
+
+        var generatedEq = "";
+        try {
+          generatedEq = generateComputerEquation(mpDifficulty);
+        } catch (genErr) {
+          setMpStartError("產生電腦方程式失敗，請重試。");
+          hostBtn.disabled = false;
+          return;
+        }
+
+        var fmtRes = validateEquationFormat(generatedEq);
+        var mathOpts = (mpDifficulty === "beginner") ? { noNegativeIntermediate: true } : null;
+        var mathRes = validateEquationMath(generatedEq, mathOpts);
+        var diffRes = validateDifficulty(generatedEq, mpDifficulty);
+
+        if (!fmtRes.ok || !mathRes.ok || !diffRes.ok) {
+          setMpStartError("產生的電腦方程式未通過驗證，請重新按「開始遊戲」重試。");
+          hostBtn.disabled = false;
+          return;
+        }
+
+        updatePayload = {
+          secret_equation: generatedEq,
+          status: "playing"
+        };
+      }
 
       appendMpDebugLog("[MP Start] update started");
       var updateRes = await client
         .from("rooms")
-        .update({ status: "playing" })
+        .update(updatePayload)
         .eq(filterCol, filterVal)
-        .select("id, room_code, mode, player_count, players, setter_name, secret_equation, status, guesses")
+        .select("id, room_code, mode, player_count, players, setter_name, status, guesses")
         .maybeSingle();
 
       var errText = updateRes.error ? (updateRes.error.message || String(updateRes.error)) : "null";
       appendMpDebugLog("[MP Start] update error = " + errText, !!updateRes.error);
-      appendMpDebugLog("[MP Start] update result = " + (updateRes.data ? JSON.stringify(updateRes.data) : "null"));
+      appendMpDebugLog("[MP Start] update status = " + (updateRes.data ? String(updateRes.data.status || "") : "null"));
 
       if (updateRes.error) {
+        setMpStartError("開始遊戲失敗：" + (updateRes.error.message || "資料庫更新錯誤") + "，請重試。");
         hostBtn.disabled = false;
         return;
       }
 
+      var verifySelectCols = (currentRoomMode === "computer")
+        ? "id, room_code, mode, player_count, players, setter_name, secret_equation, status, guesses"
+        : "id, room_code, mode, player_count, players, setter_name, status, guesses";
+
       var dbRes = await client
         .from("rooms")
-        .select("id, room_code, mode, player_count, players, setter_name, secret_equation, status, guesses")
+        .select(verifySelectCols)
         .eq(filterCol, filterVal)
         .maybeSingle();
 
       if (dbRes.error) {
         appendMpDebugLog("[MP Start] database status = 查詢錯誤 (" + (dbRes.error.message || dbRes.error) + ")", true);
+        setMpStartError("驗證房間狀態失敗，請重試。");
         hostBtn.disabled = false;
         return;
       }
 
-      var dbRow = dbRes.data || updateRes.data;
+      var dbRow = dbRes.data;
       var dbStatus = dbRow ? String(dbRow.status || "") : "";
       appendMpDebugLog("[MP Start] database status = " + (dbStatus || "null"), dbStatus.toLowerCase() !== "playing");
 
       if (!dbRow || dbStatus.toLowerCase() !== "playing") {
+        setMpStartError("未能更新房間狀態為開始，請重試。");
         hostBtn.disabled = false;
         return;
       }
 
+      if (currentRoomMode === "computer") {
+        var savedSecret = (typeof dbRow.secret_equation === "string") ? dbRow.secret_equation : "";
+        if (!savedSecret || savedSecret !== generatedEq) {
+          appendMpDebugLog("[MP Start] secret_equation verification failed", true);
+          setMpStartError("電腦答案未能成功寫入資料庫，請重新按「開始遊戲」重試。");
+          hostBtn.disabled = false;
+          return;
+        }
+      }
+
       if (dbRow.id) activeRoomId = dbRow.id;
       if (dbRow.room_code) activeRoomCode = dbRow.room_code;
+      if (dbRow.mode) activeRoomMode = String(dbRow.mode);
       renderSyncedRoomState(dbRow);
     } catch (e) {
       appendMpDebugLog("[MP Start] 例外錯誤 = " + (e && e.message ? e.message : String(e)), true);
+      setMpStartError("開始遊戲時發生錯誤，請重試。");
       hostBtn.disabled = false;
+    } finally {
+      mpStartInFlight = false;
     }
   }
 
@@ -1790,8 +1878,10 @@
       clearMpActiveRoomCode();
       activeRoomId = "";
       activeRoomCode = "";
+      activeRoomMode = "";
       isRoomHost = false;
       activeRoomStatus = "";
+      mpStartInFlight = false;
       mpCurrentScreen = "";
       currentPlayerName = "";
       mpMyPlayerId = "";
@@ -1819,6 +1909,7 @@
       $("mpRoomMetaText").innerHTML = "";
       $("mpRoomStartedBanner").textContent = "🟢 遊戲開始";
       $("mpRoomStartedBanner").classList.add("hidden");
+      if ($("mpRoomStartMsg")) { $("mpRoomStartMsg").textContent = ""; $("mpRoomStartMsg").className = "message"; }
       $("mpHostStartBtn").classList.add("hidden");
       $("mpHostStartBtn").disabled = false;
       $("mpHostStartBtn").textContent = "開始遊戲";
