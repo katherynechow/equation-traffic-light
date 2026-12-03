@@ -534,7 +534,7 @@
       <div class="active-mode-tag" id="mpReadyRoomTag">房間：------</div>
       <div class="active-mode-tag" id="mpReadyRoleTag">身分：房主 / 出題玩家</div>
     </div>
-    <h2 id="mpQuestionReadyTitle">⏳ 等待其他玩家完成出題</h2>
+    <h2 id="mpQuestionReadyTitle">⏳ 等待其他玩家完成答題</h2>
     <p id="mpQuestionReadyDesc">你已完成出題，正在等待其他玩家完成答案。</p>
     <div id="mpReadyPlayersBox" class="mp-players-box hidden" aria-live="polite">
       <div id="mpReadyPlayersTitle" class="mp-players-title">👥 目前玩家 0 / 0</div>
@@ -943,7 +943,7 @@
     $("mpReadyRoleTag").textContent = isRoomHost ? "身分：房主 / 出題玩家" : "身分：房間玩家";
     if ($("mpQuestionReadyTitle")) {
       $("mpQuestionReadyTitle").textContent = isRoomHost
-        ? "⏳ 等待其他玩家完成出題"
+        ? "⏳ 等待其他玩家完成答題"
         : "出題已完成";
     }
     $("mpQuestionReadyDesc").textContent = isRoomHost
@@ -1264,7 +1264,7 @@
     if (isFinished) {
       badge.textContent = "狀態：遊戲已結束 (finished)";
     } else if (isQuestionReady) {
-      badge.textContent = "狀態：等待其他玩家完成出題";
+      badge.textContent = "狀態：等待其他玩家完成答題";
     } else if (isPlaying) {
       badge.textContent = "狀態：Playing / 遊戲開始";
     } else {
