@@ -528,14 +528,14 @@
     </div>
   </section>
 
-  <!-- 多人房間：出題已完成（question ready）畫面 -->
+  <!-- 多人房間：房主完成出題後等待畫面 -->
   <section class="panel hidden" id="mpQuestionReadyPanel">
     <div class="game-meta-bar">
       <div class="active-mode-tag" id="mpReadyRoomTag">房間：------</div>
-      <div class="active-mode-tag" id="mpReadyRoleTag">狀態：出題已完成</div>
+      <div class="active-mode-tag" id="mpReadyRoleTag">身分：房主 / 出題玩家</div>
     </div>
-    <h2>✅ 出題已完成</h2>
-    <p id="mpQuestionReadyDesc">出題玩家已完成設定方程式，已進入「出題已完成（question_ready）」狀態，準備進入下一步。</p>
+    <h2 id="mpQuestionReadyTitle">⏳ 等待其他玩家完成出題</h2>
+    <p id="mpQuestionReadyDesc">你已完成出題，正在等待其他玩家完成答案。</p>
     <div id="mpReadyPlayersBox" class="mp-players-box hidden" aria-live="polite">
       <div id="mpReadyPlayersTitle" class="mp-players-title">👥 目前玩家 0 / 0</div>
       <ul id="mpReadyPlayersList" class="mp-players-list"></ul>
@@ -941,9 +941,14 @@
     secretCells.clear();
     $("mpReadyRoomTag").textContent = "房間：" + activeRoomCode;
     $("mpReadyRoleTag").textContent = isRoomHost ? "身分：房主 / 出題玩家" : "身分：房間玩家";
+    if ($("mpQuestionReadyTitle")) {
+      $("mpQuestionReadyTitle").textContent = isRoomHost
+        ? "⏳ 等待其他玩家完成出題"
+        : "出題已完成";
+    }
     $("mpQuestionReadyDesc").textContent = isRoomHost
-      ? "✅ 你已將 9 格方程式答案寫入 Supabase，房間狀態已更新為「出題已完成（question_ready）」，其他玩家已同步收到。"
-      : "✅ 出題玩家（" + setterLabel + "）已完成出題！房間狀態已同步更新為「出題已完成（question_ready）」。";
+      ? "你已完成出題，正在等待其他玩家完成答案。"
+      : "出題玩家（" + setterLabel + "）已完成出題，準備進入下一步。";
     $("mpQuestionReadyPanel").classList.remove("hidden");
     if (mpSyncedGuesses && mpSyncedGuesses.length > 0) {
       renderMultiplayerGuessFeed(mpSyncedGuesses);
@@ -1259,7 +1264,7 @@
     if (isFinished) {
       badge.textContent = "狀態：遊戲已結束 (finished)";
     } else if (isQuestionReady) {
-      badge.textContent = "狀態：出題已完成 (question_ready)";
+      badge.textContent = "狀態：等待其他玩家完成出題";
     } else if (isPlaying) {
       badge.textContent = "狀態：Playing / 遊戲開始";
     } else {
