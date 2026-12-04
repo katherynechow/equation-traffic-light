@@ -36,6 +36,13 @@
     font-family: "Microsoft JhengHei", "PingFang HK", "Noto Sans TC", "Trebuchet MS", sans-serif;
     font-size: clamp(0.94rem, 2.5vw, 1rem);
   }
+  /* iOS Home Screen PWA：將頁面內容移離頂部狀態列安全區 */
+  @media (display-mode: standalone) {
+    body {
+      padding-top: calc(env(safe-area-inset-top, 0px) + clamp(14px, 3.2vw, 28px));
+    }
+  }
+
   main {
     width: 100%;
     max-width: 560px;
