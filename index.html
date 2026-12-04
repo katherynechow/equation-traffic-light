@@ -205,6 +205,13 @@
     padding: 12px;
     overflow: visible;
   }
+  #keyPanel.key-panel-inline {
+    margin: 12px 0 0;
+    padding: 10px;
+    background: #f8fafc;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
   .kb {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -704,6 +711,7 @@
       <div class="active-mode-tag" id="activeModeLabel">模式：👤 玩家出題</div>
       <div class="active-mode-tag hidden" id="activeSetterLabel">出題玩家：玩家 A</div>
       <div class="active-mode-tag hidden" id="activeDifficultyLabel"></div>
+      <div class="active-mode-tag hidden" id="activeRoomCodeLabel"></div>
     </div>
     <h2>估答案</h2>
     <p>時間 <span id="timer">00:00</span> &nbsp; 猜測次數 <strong id="count">0</strong></p>
@@ -713,6 +721,7 @@
       <div id="mpGamePlayerLeaveNotice" class="mp-player-leave-notice hidden"></div>
     </div>
     <div class="boxes" id="guessBoxes"></div>
+    <div id="gameKeyMount"></div>
     <div class="buttons">
       <button id="guessBtn" disabled>提交</button>
       <button id="newBtn" class="alt">新遊戲</button>
@@ -1127,6 +1136,8 @@
     var screenDiff = (roomData && roomData.difficulty) ? String(roomData.difficulty) : activeRoomDifficulty;
     if (screenDiff) activeRoomDifficulty = screenDiff;
     updateGameDifficultyLabel(selectedMode, screenDiff);
+    var screenRoomCode = (roomData && roomData.room_code) ? String(roomData.room_code) : activeRoomCode;
+    updateGameRoomCodeLabel(screenRoomCode);
 
     $("gamePanel").classList.remove("hidden");
     syncBoardVisibilityForMode();
@@ -1499,6 +1510,8 @@
       diffHtmlLine;
 
     updateGameDifficultyLabel(roomMode, roomDifficulty);
+    var syncedRoomCode = (roomData && roomData.room_code) ? String(roomData.room_code) : activeRoomCode;
+    updateGameRoomCodeLabel(syncedRoomCode);
 
     var banner = $("mpRoomStartedBanner");
     if (isFinished) {
@@ -1950,6 +1963,7 @@
       selectMpSetterDifficulty(null, true);
       if ($("mpSetterAiBox")) $("mpSetterAiBox").classList.add("hidden");
       updateGameDifficultyLabel("", "");
+      updateGameRoomCodeLabel("");
       isRoomHost = false;
       activeRoomStatus = "";
       mpStartInFlight = false;
@@ -2179,10 +2193,10 @@
 
   function formatDifficultyLabel(diffVal) {
     var d = String(diffVal || "").toLowerCase();
-    if (d === "beginner") return "🌱 新手｜容易・基本運算";
-    if (d === "wise") return "🧠 智者｜中等・更多運算";
-    if (d === "expert") return "🔥 高手｜困難・多步計算";
-    if (d === "devil") return "👹 魔王｜極難・高難度挑戰";
+    if (d === "beginner") return "🌱 新手";
+    if (d === "wise") return "🧠 智者";
+    if (d === "expert") return "🔥 高手";
+    if (d === "devil") return "👹 魔王";
     return "";
   }
 
@@ -2192,6 +2206,19 @@
     var label = (roomMode === "computer") ? formatDifficultyLabel(diffVal) : "";
     if (label) {
       el.textContent = "方程式難度：" + label;
+      el.classList.remove("hidden");
+    } else {
+      el.textContent = "";
+      el.classList.add("hidden");
+    }
+  }
+
+  function updateGameRoomCodeLabel(roomCodeVal) {
+    var el = $("activeRoomCodeLabel");
+    if (!el) return;
+    var cleanCode = String(roomCodeVal || "").trim().toUpperCase();
+    if (cleanCode) {
+      el.textContent = "Room Code：" + cleanCode;
       el.classList.remove("hidden");
     } else {
       el.textContent = "";
@@ -2434,6 +2461,19 @@
   function refreshKeys() {
     var shouldHide = !active || active.locked;
     var keyPanel = $("keyPanel");
+    var gameKeyMount = $("gameKeyMount");
+    var winPanel = $("winPanel");
+    if (active === guessCells && gameKeyMount) {
+      if (keyPanel.parentNode !== gameKeyMount) {
+        gameKeyMount.appendChild(keyPanel);
+      }
+      keyPanel.classList.add("key-panel-inline");
+    } else if (winPanel && winPanel.parentNode) {
+      if (keyPanel.parentNode !== winPanel.parentNode) {
+        winPanel.parentNode.insertBefore(keyPanel, winPanel);
+      }
+      keyPanel.classList.remove("key-panel-inline");
+    }
     keyPanel.classList.toggle("hidden", shouldHide);
     keyPanel.style.display = shouldHide ? "none" : "block";
   }
@@ -3960,7 +4000,8 @@
       $("activeSetterLabel").textContent = "";
       $("activeSetterLabel").classList.add("hidden");
     }
-    updateGameDifficultyLabel("", "");
+    updateGameDifficultyLabel(selectedMode, selectedMode === "computer" ? singleDifficulty : "");
+    updateGameRoomCodeLabel("");
 
     $("gamePanel").classList.remove("hidden");
     if ($("mpGamePlayersBox")) $("mpGamePlayersBox").classList.add("hidden");
