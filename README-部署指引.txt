@@ -1,23 +1,17 @@
-# 方程式交通燈 PWA 部署檔案
+PWA 修正版部署指引（以你今次上傳的 GitHub index.html 為基礎）
 
-## 上載到 GitHub Pages
-將以下檔案及資料夾放到 GitHub repository 的網站根目錄（與 index.html 同一層）：
-- index.html
-- manifest.webmanifest
-- service-worker.js
-- icons/（整個資料夾）
+請將 ZIP 內檔案放到 GitHub repository 對應位置：
 
-GitHub Pages 網址應維持：
-https://katherynechow.github.io/equation-traffic-light/
+Root:
+- index.html       （取代 root 原有 index.html）
+- manifest.webmanifest（取代 root 原有 manifest.webmanifest）
+- service-worker.js（取代 root 原有 service-worker.js）
 
-## iPhone 安裝
-1. 用 Safari 開啟網站。
-2. 點分享按鈕。
-3. 選「加入主畫面」。
-4. 如有「以網頁 App 方式開啟」選項，保持啟用。
-5. 點「加入」。
+icons/:
+- apple-touch-icon-v2.png（新增到 icons folder）
 
-## 重要限制
-PWA 可將網站介面及必要檔案快取，並以獨立視窗啟動；但此遊戲的多人同步及 Supabase 功能仍需要網絡連線。離線時只能載入已快取的頁面外殼，不能建立／加入房間或同步遊戲。
-
-每次更新網站程式後，如 Service Worker 已安裝，瀏覽器可能需要重新載入一次以取得新版本。日後更新快取檔案時，請將 service-worker.js 內 CACHE_NAME 的版本號加一。
+注意：
+- 保留 icons/ 內原有 icon-192.png、icon-512.png、icon-512-maskable.png。
+- 不要刪除或覆蓋原有遊戲功能；此 index.html 由你本次上傳的 index(8).html 加入 PWA metadata 和 Service Worker 註冊而成。
+- Supabase 多人連線及遊戲功能仍然需要網絡。
+- Commit 後，等 GitHub Pages 更新，再用 iPhone Safari 開啟網站測試。
