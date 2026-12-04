@@ -10,205 +10,545 @@
     --green: #2fb457; --yellow: #f2b705; --red: #e0453a; --line: #c9d1d8;
   }
   * { box-sizing: border-box; }
-  html, body { max-width: 100%; overflow-x: hidden; }
-  body { margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--ink);
-         font-family: "Microsoft JhengHei", "PingFang HK", "Noto Sans TC", "Trebuchet MS", sans-serif; }
-  main { max-width: 560px; margin: 0 auto; }
-  header { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
-  .lamps { display: flex; gap: 8px; background: var(--housing); padding: 10px 14px; border-radius: 30px; flex-shrink: 0; }
-  .lamp { width: 18px; height: 18px; border-radius: 50%; }
-  .lamp.g { background: var(--green); } .lamp.y { background: var(--yellow); } .lamp.r { background: var(--red); }
-  h1 { font-size: 1.5rem; margin: 0; }
-  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 16px; }
-  .panel h2 { font-size: 1.05rem; margin: 0 0 8px; }
-  p { margin: 0 0 12px; line-height: 1.6; }
+  html, body {
+    max-width: 100%;
+    overflow-x: hidden;
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    padding:
+      clamp(14px, 3.2vw, 28px)
+      max(clamp(10px, 3.5vw, 20px), env(safe-area-inset-right))
+      max(clamp(28px, 6vw, 52px), env(safe-area-inset-bottom))
+      max(clamp(10px, 3.5vw, 20px), env(safe-area-inset-left));
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Microsoft JhengHei", "PingFang HK", "Noto Sans TC", "Trebuchet MS", sans-serif;
+    font-size: clamp(0.94rem, 2.5vw, 1rem);
+  }
+  main {
+    width: 100%;
+    max-width: 560px;
+    margin: 0 auto;
+    min-width: 0;
+  }
 
-  /* 遊戲模式選擇卡片 */
-  .mode-cards { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
+  /* 頁頂 Header：Logo 與遊戲標題（優先單行、自動縮放、不溢出） */
+  header {
+    display: flex;
+    align-items: center;
+    gap: clamp(8px, 2.5vw, 16px);
+    margin-bottom: clamp(14px, 3.5vw, 20px);
+    min-width: 0;
+    max-width: 100%;
+  }
+  .lamps {
+    display: flex;
+    align-items: center;
+    gap: clamp(5px, 1.5vw, 8px);
+    background: var(--housing);
+    padding: clamp(6px, 1.8vw, 10px) clamp(8px, 2.5vw, 14px);
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+  .lamp {
+    width: clamp(11px, 3.2vw, 18px);
+    height: clamp(11px, 3.2vw, 18px);
+    border-radius: 50%;
+  }
+  .lamp.g { background: var(--green); }
+  .lamp.y { background: var(--yellow); }
+  .lamp.r { background: var(--red); }
+  h1 {
+    font-size: clamp(0.98rem, 4.6vw, 1.5rem);
+    line-height: 1.25;
+    margin: 0;
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow-wrap: break-word;
+  }
+
+  /* 通用 Panel 與文字 */
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: clamp(12px, 3.5vw, 20px);
+    margin-bottom: clamp(12px, 3vw, 16px);
+    max-width: 100%;
+    min-width: 0;
+  }
+  .panel h2 {
+    font-size: clamp(1rem, 3vw, 1.1rem);
+    line-height: 1.35;
+    margin: 0 0 8px;
+    overflow-wrap: break-word;
+  }
+  p {
+    margin: 0 0 12px;
+    line-height: 1.6;
+    overflow-wrap: break-word;
+  }
+
+  /* 遊戲模式與難度選擇卡片 */
+  .mode-cards {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: clamp(8px, 2.2vw, 12px);
+    margin-top: 12px;
+    min-width: 0;
+  }
+  .mode-cards.mode-cards-2col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 0;
+  }
   .mode-card {
-    display: flex; flex-direction: column; align-items: flex-start; text-align: left;
-    width: 100%; padding: 16px; border-radius: 10px;
-    background: #fff; color: var(--ink); border: 2px solid var(--line);
-    cursor: pointer; transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
-    -webkit-appearance: none; appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    width: 100%;
+    min-width: 0;
+    padding: clamp(11px, 2.8vw, 16px);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--ink);
+    border: 2px solid var(--line);
+    cursor: pointer;
+    transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+    -webkit-appearance: none;
+    appearance: none;
   }
   .mode-card:hover { border-color: #9bb3ca; }
   .mode-card.selected {
-    border-color: var(--green); background: #eefaf2;
+    border-color: var(--green);
+    background: #eefaf2;
     box-shadow: 0 0 0 3px rgba(47, 180, 87, 0.22);
   }
-  .mode-title { font-size: 1.15rem; font-weight: bold; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; width: 100%; }
-  .mode-badge-check { font-size: 0.9rem; color: var(--green); font-weight: bold; display: none; }
+  .mode-title {
+    font-size: clamp(0.96rem, 3.1vw, 1.12rem);
+    font-weight: bold;
+    line-height: 1.3;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+  }
+  .mode-title > span:first-child {
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+  .mode-badge-check {
+    font-size: clamp(0.82rem, 2.4vw, 0.9rem);
+    color: var(--green);
+    font-weight: bold;
+    display: none;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
   .mode-card.selected .mode-badge-check { display: inline; }
-  .mode-desc { font-size: 0.92rem; color: #475569; line-height: 1.5; margin: 0; }
+  .mode-desc {
+    font-size: clamp(0.8rem, 2.5vw, 0.92rem);
+    color: #475569;
+    line-height: 1.45;
+    margin: 0;
+    max-width: 100%;
+    overflow-wrap: break-word;
+  }
 
   /* 選擇玩家人數卡片（2–8 位） */
-  .count-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  .count-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(8px, 2vw, 10px);
+    margin-top: 12px;
+    min-width: 0;
+  }
   .count-card {
-    display: flex; align-items: center; justify-content: space-between;
-    width: 100%; padding: 14px 16px; border-radius: 10px;
-    background: #fff; color: var(--ink); border: 2px solid var(--line);
-    font-size: 1.05rem; font-weight: bold; cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    padding: clamp(10px, 2.8vw, 14px) clamp(12px, 3vw, 16px);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--ink);
+    border: 2px solid var(--line);
+    font-size: clamp(0.94rem, 2.8vw, 1.05rem);
+    font-weight: bold;
+    cursor: pointer;
     transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
-    -webkit-appearance: none; appearance: none;
+    -webkit-appearance: none;
+    appearance: none;
   }
   .count-card:hover { border-color: #9bb3ca; }
   .count-card.selected {
-    border-color: var(--green); background: #eefaf2;
+    border-color: var(--green);
+    background: #eefaf2;
     box-shadow: 0 0 0 3px rgba(47, 180, 87, 0.22);
   }
+  .count-card > span:first-child { min-width: 0; overflow-wrap: break-word; }
   .count-card .mode-badge-check { font-size: 0.95rem; }
   .count-card.selected .mode-badge-check { display: inline; }
 
   /* 設定玩家名稱輸入框 */
-  .name-inputs { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
-  .name-field { display: flex; flex-direction: column; gap: 6px; }
-  .name-field label { font-size: 0.98rem; font-weight: bold; color: var(--ink); }
+  .name-inputs {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 12px;
+    min-width: 0;
+  }
+  .name-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .name-field label {
+    font-size: clamp(0.9rem, 2.6vw, 0.98rem);
+    font-weight: bold;
+    color: var(--ink);
+    overflow-wrap: break-word;
+  }
   .name-field input {
-    width: 100%; padding: 11px 14px; border-radius: 8px;
-    border: 2px solid var(--line); background: #fff; color: var(--ink);
-    font-size: 1rem; font-family: inherit;
+    width: 100%;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 2px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+    font-size: 1rem;
+    font-family: inherit;
     transition: border-color 0.15s, box-shadow 0.15s;
   }
   .name-field input:focus {
-    outline: none; border-color: var(--green);
+    outline: none;
+    border-color: var(--green);
     box-shadow: 0 0 0 3px rgba(47, 180, 87, 0.22);
   }
 
   /* 選擇出題玩家卡片（兩欄排列） */
-  .setter-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  .setter-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(8px, 2vw, 10px);
+    margin-top: 12px;
+    min-width: 0;
+  }
   .setter-card {
-    display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    width: 100%; padding: 14px 16px; border-radius: 10px;
-    background: #fff; color: var(--ink); border: 2px solid var(--line);
-    font-size: 1.05rem; font-weight: bold; cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    padding: clamp(10px, 2.8vw, 14px) clamp(12px, 3vw, 16px);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--ink);
+    border: 2px solid var(--line);
+    font-size: clamp(0.92rem, 2.8vw, 1.05rem);
+    font-weight: bold;
+    cursor: pointer;
     transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
-    -webkit-appearance: none; appearance: none;
+    -webkit-appearance: none;
+    appearance: none;
   }
   .setter-card:hover { border-color: #9bb3ca; }
   .setter-card.selected {
-    border-color: var(--green); background: #eefaf2;
+    border-color: var(--green);
+    background: #eefaf2;
     box-shadow: 0 0 0 3px rgba(47, 180, 87, 0.22);
   }
+  .setter-card > span:first-child { min-width: 0; overflow-wrap: anywhere; text-align: left; }
   .setter-card .mode-badge-check { font-size: 0.95rem; flex-shrink: 0; }
   .setter-card.selected .mode-badge-check { display: inline; }
 
-  .game-meta-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+  /* 遊戲資訊標籤列（模式、難度、Room Code、出題玩家） */
+  .game-meta-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: clamp(6px, 1.6vw, 8px);
+    margin-bottom: 10px;
+    min-width: 0;
+  }
   .active-mode-tag {
-    display: inline-block; padding: 4px 10px; border-radius: 999px;
-    background: #eef2f6; color: var(--ink); font-size: 0.88rem; font-weight: bold;
+    display: inline-block;
+    max-width: 100%;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #eef2f6;
+    color: var(--ink);
+    font-size: clamp(0.8rem, 2.4vw, 0.88rem);
+    font-weight: bold;
+    line-height: 1.35;
+    overflow-wrap: break-word;
   }
 
   /* 建立多人房間提示框 */
   .room-status-box {
-    margin-top: 12px; padding: 14px; border-radius: 8px;
-    background: #eefaf2; border: 2px solid var(--green); color: var(--ink);
+    margin-top: 12px;
+    padding: clamp(11px, 3vw, 14px);
+    border-radius: 8px;
+    background: #eefaf2;
+    border: 2px solid var(--green);
+    color: var(--ink);
+    max-width: 100%;
+    overflow-wrap: break-word;
   }
   .room-status-box.error {
-    background: #fdecec; border-color: var(--red); color: var(--red);
+    background: #fdecec;
+    border-color: var(--red);
+    color: var(--red);
   }
   .room-code-text {
-    font-family: "Courier New", monospace; font-size: 1.4rem; font-weight: bold;
-    letter-spacing: 2px; margin-top: 6px;
+    font-family: "Courier New", monospace;
+    font-size: clamp(1.12rem, 4.4vw, 1.4rem);
+    font-weight: bold;
+    letter-spacing: clamp(1px, 0.4vw, 2px);
+    margin-top: 6px;
+    overflow-wrap: anywhere;
   }
 
   /* 加入房間輸入框與資訊顯示 */
   .join-room-box {
-    margin-top: 14px; padding: 14px; border-radius: 8px;
-    background: #f8fafc; border: 2px solid var(--line);
+    margin-top: 14px;
+    padding: clamp(11px, 3vw, 14px);
+    border-radius: 8px;
+    background: #f8fafc;
+    border: 2px solid var(--line);
+    max-width: 100%;
   }
   .join-room-box label { display: block; font-weight: bold; margin-bottom: 6px; }
   .join-room-input {
-    width: 100%; padding: 11px 14px; border-radius: 8px;
-    border: 2px solid var(--line); background: #fff; color: var(--ink);
-    font-size: 1.1rem; font-weight: bold; font-family: "Courier New", monospace;
-    letter-spacing: 2px; text-transform: uppercase;
+    width: 100%;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 2px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+    font-size: clamp(1rem, 3vw, 1.1rem);
+    font-weight: bold;
+    font-family: "Courier New", monospace;
+    letter-spacing: 2px;
+    text-transform: uppercase;
   }
   .join-room-input:focus {
-    outline: none; border-color: var(--green);
+    outline: none;
+    border-color: var(--green);
     box-shadow: 0 0 0 3px rgba(47, 180, 87, 0.22);
   }
   .join-result-box {
-    margin-top: 12px; padding: 12px 14px; border-radius: 8px;
-    background: #eefaf2; border: 2px solid var(--green); color: var(--ink);
+    margin-top: 12px;
+    padding: clamp(10px, 2.8vw, 14px);
+    border-radius: 8px;
+    background: #eefaf2;
+    border: 2px solid var(--green);
+    color: var(--ink);
     line-height: 1.6;
+    max-width: 100%;
+    overflow-wrap: break-word;
   }
   .join-result-box.error {
-    background: #fdecec; border-color: var(--red); color: var(--red); font-weight: bold;
+    background: #fdecec;
+    border-color: var(--red);
+    color: var(--red);
+    font-weight: bold;
   }
 
   /* 多人猜測同步紀錄 */
   .mp-guess-feed {
-    display: block; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line);
+    display: block;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--line);
+    max-width: 100%;
+    min-width: 0;
   }
   .mp-guess-feed.hidden { display: none !important; }
   .mp-guess-feed-title {
-    font-size: 0.92rem; font-weight: bold; margin-bottom: 8px;
+    font-size: clamp(0.88rem, 2.6vw, 0.94rem);
+    font-weight: bold;
+    margin-bottom: 8px;
   }
   .mp-guess-item {
-    display: block; margin-bottom: 10px; padding: 8px 10px; border-radius: 8px;
-    background: #fff; border: 1px solid var(--line);
+    display: block;
+    margin-bottom: 10px;
+    padding: clamp(7px, 2.2vw, 10px);
+    border-radius: 8px;
+    background: #fff;
+    border: 1px solid var(--line);
+    max-width: 100%;
+    min-width: 0;
   }
   .mp-guess-item-label {
-    display: block; font-size: 0.88rem; font-weight: bold; margin-bottom: 6px; color: var(--ink);
+    display: block;
+    font-size: clamp(0.82rem, 2.4vw, 0.88rem);
+    font-weight: bold;
+    margin-bottom: 6px;
+    color: var(--ink);
+    overflow-wrap: break-word;
   }
   .mp-guess-item .cell.green { background: var(--green); }
   .mp-guess-item .cell.yellow { background: var(--yellow); color: #1c2530; }
   .mp-guess-item .cell.red { background: var(--red); }
 
-  /* 多人 Gameplay 目前玩家狀態區塊 */
+  /* 多人 Gameplay 目前玩家狀態區塊與房主唯讀答案區塊 */
   .mp-players-box {
-    margin: 10px 0 12px; padding: 10px 12px; border-radius: 8px;
-    background: #f8fafc; border: 1px solid var(--line);
+    margin: 10px 0 12px;
+    padding: clamp(8px, 2.5vw, 12px);
+    border-radius: 8px;
+    background: #f8fafc;
+    border: 1px solid var(--line);
+    max-width: 100%;
+    min-width: 0;
   }
-  .mp-players-title { font-size: 0.92rem; font-weight: bold; margin-bottom: 6px; color: var(--ink); }
-  .mp-players-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .mp-players-title {
+    font-size: clamp(0.86rem, 2.5vw, 0.94rem);
+    font-weight: bold;
+    margin-bottom: 6px;
+    color: var(--ink);
+    overflow-wrap: break-word;
+  }
+  .mp-players-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
   .mp-player-chip {
-    display: inline-block; padding: 3px 10px; border-radius: 999px;
-    background: #fff; border: 1px solid var(--line); font-size: 0.88rem; font-weight: bold; color: var(--ink);
+    display: inline-block;
+    max-width: 100%;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #fff;
+    border: 1px solid var(--line);
+    font-size: clamp(0.82rem, 2.4vw, 0.88rem);
+    font-weight: bold;
+    color: var(--ink);
+    overflow-wrap: anywhere;
   }
   .mp-player-leave-notice {
-    margin-top: 8px; font-size: 0.88rem; font-weight: bold; color: var(--red);
+    margin-top: 8px;
+    font-size: clamp(0.82rem, 2.4vw, 0.88rem);
+    font-weight: bold;
+    color: var(--red);
+    overflow-wrap: break-word;
   }
 
   /* 多人房間狀態同步面板 */
   .mp-room-panel {
-    margin-top: 14px; padding: 16px; border-radius: 10px;
-    background: #f8fafc; border: 2px solid var(--line); line-height: 1.65;
+    margin-top: 14px;
+    padding: clamp(12px, 3vw, 16px);
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 2px solid var(--line);
+    line-height: 1.65;
+    max-width: 100%;
+    min-width: 0;
   }
-  .mp-room-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .mp-room-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  #mpRoomMetaText {
+    font-size: clamp(0.86rem, 2.6vw, 0.96rem);
+    overflow-wrap: break-word;
+  }
   .mp-status-badge {
-    display: inline-block; padding: 4px 12px; border-radius: 999px;
-    font-size: 0.92rem; font-weight: bold; background: #fff3cd; color: #7a5200; border: 1px solid #f2b705;
+    display: inline-block;
+    max-width: 100%;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: clamp(0.82rem, 2.5vw, 0.92rem);
+    font-weight: bold;
+    background: #fff3cd;
+    color: #7a5200;
+    border: 1px solid #f2b705;
+    overflow-wrap: break-word;
   }
   .mp-status-badge.playing {
-    background: #e4f6ea; color: #166534; border-color: var(--green);
+    background: #e4f6ea;
+    color: #166534;
+    border-color: var(--green);
   }
   .mp-started-banner {
-    margin-top: 10px; padding: 12px; border-radius: 8px;
-    background: #e4f6ea; border: 2px solid var(--green); color: #14532d;
-    font-size: 1.1rem; font-weight: bold;
+    margin-top: 10px;
+    padding: clamp(10px, 2.8vw, 12px);
+    border-radius: 8px;
+    background: #e4f6ea;
+    border: 2px solid var(--green);
+    color: #14532d;
+    font-size: clamp(0.96rem, 3vw, 1.1rem);
+    font-weight: bold;
+    overflow-wrap: break-word;
   }
 
-  .boxes { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; }
-  .slot { width: 100%; aspect-ratio: 1; min-width: 0; display: flex; align-items: center; justify-content: center;
-        font-size: 1.4rem; font-weight: bold; font-family: "Courier New", monospace;
-        border: 2px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); user-select: none; }
-  .slot.next { border-color: #7aa7d9; box-shadow: 0 0 0 3px rgba(122,167,217,0.4); }
-  .slot.readonly-secret { background: #eefaf2; border-color: var(--green); color: #14532d; cursor: default; }
+  /* 九格方程式輸入區、唯讀答案區及猜測紀錄（永遠維持 9 格同一行正方形） */
+  .boxes {
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: clamp(3px, 1vw, 6px);
+    width: 100%;
+    min-width: 0;
+  }
+  .slot {
+    width: 100%;
+    aspect-ratio: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(0.95rem, 3.8vw, 1.4rem);
+    font-weight: bold;
+    line-height: 1;
+    font-family: "Courier New", monospace;
+    border: 2px solid var(--line);
+    border-radius: clamp(5px, 1.5vw, 8px);
+    background: #fff;
+    color: var(--ink);
+    user-select: none;
+  }
+  .slot.next {
+    border-color: #7aa7d9;
+    box-shadow: 0 0 0 3px rgba(122,167,217,0.4);
+  }
+  .slot.readonly-secret {
+    background: #eefaf2;
+    border-color: var(--green);
+    color: #14532d;
+    cursor: default;
+  }
 
+  /* 手機／平板虛擬鍵盤 */
   #keyPanel {
     display: block;
     position: relative;
     z-index: 2;
     width: 100%;
     min-width: 0;
-    padding: 12px;
+    padding: clamp(8px, 2.5vw, 12px);
     overflow: visible;
   }
   #keyPanel.key-panel-inline {
     margin: 12px 0 0;
-    padding: 10px;
+    padding: clamp(8px, 2.2vw, 10px);
     background: #f8fafc;
     border: 1px solid var(--line);
     border-radius: 8px;
@@ -216,7 +556,7 @@
   .kb {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 6px;
+    gap: clamp(4px, 1.5vw, 8px);
     width: 100%;
   }
   .kb button {
@@ -225,15 +565,16 @@
     justify-content: center;
     width: 100%;
     min-width: 0;
-    height: 54px;
+    min-height: 44px;
+    height: clamp(46px, 12vw, 56px);
     padding: 0;
     margin: 0;
-    font-size: 1.3rem;
+    font-size: clamp(1.1rem, 3.6vw, 1.35rem);
     font-weight: bold;
     background: #fff;
     color: var(--ink);
     border: 2px solid var(--line);
-    border-radius: 8px;
+    border-radius: clamp(6px, 1.6vw, 8px);
     -webkit-appearance: none;
     appearance: none;
     touch-action: manipulation;
@@ -242,42 +583,188 @@
   }
   .kb button:active { background: #dfe6ec; }
   .kb button.wide { grid-column: span 2; }
-  .kb button.fn { background: var(--housing); color: #fff; border-color: var(--housing); font-size: 1.05rem; }
+  .kb button.fn {
+    background: var(--housing);
+    color: #fff;
+    border-color: var(--housing);
+    font-size: clamp(0.95rem, 3vw, 1.08rem);
+  }
   .kb button.fn:active { background: #3a4551; }
 
-  .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-  button { font-size: 1rem; padding: 10px 16px; border: 0; border-radius: 8px; cursor: pointer;
-           background: var(--housing); color: #fff; font-family: inherit; }
+  /* 按鈕列與通用按鈕 */
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: clamp(8px, 2vw, 10px);
+    margin-top: 14px;
+    min-width: 0;
+  }
+  button {
+    font-size: clamp(0.92rem, 2.8vw, 1rem);
+    line-height: 1.3;
+    min-height: 44px;
+    padding: clamp(9px, 2.2vw, 11px) clamp(12px, 3vw, 16px);
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+    background: var(--housing);
+    color: #fff;
+    font-family: inherit;
+    max-width: 100%;
+  }
   button.alt { background: #fff; color: var(--ink); border: 2px solid var(--line); }
   button.alt.selected {
-    border-color: var(--green); background: #eefaf2;
+    border-color: var(--green);
+    background: #eefaf2;
     box-shadow: 0 0 0 3px rgba(47, 180, 87, 0.22);
   }
   button:disabled { opacity: 0.4; cursor: not-allowed; }
   button:focus-visible { outline: 3px solid #7aa7d9; outline-offset: 2px; }
-  .message { min-height: 1.4em; margin-top: 10px; font-weight: bold; }
+  .message {
+    min-height: 1.4em;
+    margin-top: 10px;
+    font-weight: bold;
+    font-size: clamp(0.88rem, 2.6vw, 0.98rem);
+    line-height: 1.5;
+    overflow-wrap: break-word;
+  }
   .message.error { color: var(--red); }
   .hidden { display: none !important; }
-  #timer { font-family: "Courier New", monospace; font-size: 1.6rem; font-weight: bold; }
-  .row { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; margin-bottom: 6px; }
-  .cell { aspect-ratio: 1; min-width: 0; display: flex; align-items: center; justify-content: center;
-          border-radius: 8px; color: #fff; font-size: 1.4rem; font-weight: bold; font-family: "Courier New", monospace; }
-  .cell.green { background: var(--green); } .cell.yellow { background: var(--yellow); color: #1c2530; }
+  #timer {
+    font-family: "Courier New", monospace;
+    font-size: clamp(1.3rem, 4.5vw, 1.6rem);
+    font-weight: bold;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: clamp(3px, 1vw, 6px);
+    margin-bottom: 6px;
+    width: 100%;
+    min-width: 0;
+  }
+  .cell {
+    width: 100%;
+    aspect-ratio: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: clamp(5px, 1.5vw, 8px);
+    color: #fff;
+    font-size: clamp(0.95rem, 3.8vw, 1.4rem);
+    font-weight: bold;
+    line-height: 1;
+    font-family: "Courier New", monospace;
+  }
+  .cell.green { background: var(--green); }
+  .cell.yellow { background: var(--yellow); color: #1c2530; }
   .cell.red { background: var(--red); }
-  .win { background: #e4f6ea; border-color: var(--green); font-size: 1.1rem; font-weight: bold; }
+  .win {
+    background: #e4f6ea;
+    border-color: var(--green);
+    font-size: clamp(0.96rem, 3vw, 1.1rem);
+    font-weight: bold;
+    overflow-wrap: break-word;
+  }
   .game-result-banner {
-    margin: 10px 0 12px; padding: 12px 14px; border-radius: 8px;
-    background: #e4f6ea; border: 2px solid var(--green); color: #14532d;
-    font-size: 1.05rem; font-weight: bold; line-height: 1.5;
+    margin: 10px 0 12px;
+    padding: clamp(10px, 2.8vw, 14px);
+    border-radius: 8px;
+    background: #e4f6ea;
+    border: 2px solid var(--green);
+    color: #14532d;
+    font-size: clamp(0.94rem, 2.8vw, 1.05rem);
+    font-weight: bold;
+    line-height: 1.5;
+    max-width: 100%;
+    overflow-wrap: break-word;
   }
   .game-result-banner.error {
-    background: #fdecec; border-color: var(--red); color: var(--red);
+    background: #fdecec;
+    border-color: var(--red);
+    color: var(--red);
   }
-  .key { display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.95rem; margin-top: 12px; }
-  @media (max-width: 420px) {
-    .slot, .cell { font-size: 1.1rem; }
-    .kb { gap: 5px; }
-    .kb button { height: 50px; font-size: 1.2rem; }
+
+  /* 交通燈顏色解說：手機版垂直單行排列，平板／桌面版水平排列 */
+  .key {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: clamp(0.86rem, 2.6vw, 0.95rem);
+    margin-top: 12px;
+    min-width: 0;
+  }
+  .key span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    line-height: 1.4;
+    max-width: 100%;
+    white-space: nowrap;
+  }
+
+  /* 手機版（<= 599px）：按鈕平均分布並自動換行 */
+  @media (max-width: 599px) {
+    .buttons > button {
+      flex: 1 1 135px;
+      text-align: center;
+    }
+  }
+
+  /* 小型手機（<= 359px，例如 320px）：卡片改為單欄、邊框微調，防止擠迫與溢出 */
+  @media (max-width: 359px) {
+    .mode-cards.mode-cards-2col,
+    .count-cards,
+    .setter-cards {
+      grid-template-columns: 1fr;
+    }
+    .buttons > button {
+      flex: 1 1 100%;
+    }
+    .slot {
+      border-width: 1.5px;
+    }
+  }
+
+  /* 極窄螢幕降級（<= 300px）：容許標題與解說自然換行，絕對不水平溢出 */
+  @media (max-width: 300px) {
+    header {
+      flex-wrap: wrap;
+    }
+    .key span {
+      white-space: normal;
+    }
+  }
+
+  /* 平板版（>= 600px，涵蓋 600px 小型平板、768px iPad） */
+  @media (min-width: 600px) {
+    main {
+      max-width: 620px;
+    }
+    .mode-cards:not(.mode-cards-2col) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .name-inputs {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .key {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 18px;
+    }
+  }
+
+  /* 大型平板與桌面版（>= 1024px，涵蓋 1024px 與 1280px+） */
+  @media (min-width: 1024px) {
+    main {
+      max-width: 660px;
+    }
+    .panel {
+      padding: 22px;
+    }
   }
 </style>
 </head>
@@ -311,7 +798,7 @@
 
     <div id="computerGameTypeBox" class="hidden" style="margin-top: 14px;">
       <p style="margin-bottom: 8px;">請選擇遊戲方式：</p>
-      <div class="mode-cards" role="group" aria-label="電腦出題遊戲方式選項" style="grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0;">
+      <div class="mode-cards mode-cards-2col" role="group" aria-label="電腦出題遊戲方式選項">
         <button type="button" class="mode-card" id="computerSingleBtn" data-game-type="single" aria-pressed="false">
           <span class="mode-title">
             <span>👤 單人遊戲</span>
@@ -451,7 +938,7 @@
       <div class="active-mode-tag" id="mpCreateDiffHostTag">房主：</div>
     </div>
     <p style="margin-bottom: 8px;">請選擇方程式難度：</p>
-    <div class="mode-cards" role="group" aria-label="方程式難度選項" style="grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0;">
+    <div class="mode-cards mode-cards-2col" role="group" aria-label="方程式難度選項">
       <button type="button" class="mode-card diff-card" id="diffBeginnerBtn" data-difficulty="beginner" aria-pressed="false">
         <span class="mode-title">
           <span>🌱 新手</span>
@@ -496,7 +983,7 @@
       <div class="active-mode-tag">方式：👤 單人遊戲</div>
     </div>
     <p style="margin-bottom: 8px;">請選擇方程式難度：</p>
-    <div class="mode-cards" role="group" aria-label="單人方程式難度選項" style="grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0;">
+    <div class="mode-cards mode-cards-2col" role="group" aria-label="單人方程式難度選項">
       <button type="button" class="mode-card single-diff-card" id="singleDiffBeginnerBtn" data-difficulty="beginner" aria-pressed="false">
         <span class="mode-title">
           <span>🌱 新手</span>
@@ -674,7 +1161,7 @@
     <div id="mpSetterAiBox" class="mp-players-box hidden">
       <div class="mp-players-title">🤖 AI 輔助生成方程式（房主專用・可選）</div>
       <p style="margin-bottom: 8px; font-size: 0.92rem;">先選擇方程式難度，即可由電腦生成 9 格有效方程式；生成後仍可手動修改，按「完成出題」先會正式提交：</p>
-      <div class="mode-cards" role="group" aria-label="房主出題方程式難度選項" style="grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0;">
+      <div class="mode-cards mode-cards-2col" role="group" aria-label="房主出題方程式難度選項">
         <button type="button" class="mode-card mp-setter-diff-card" id="mpSetterDiffBeginnerBtn" data-difficulty="beginner" aria-pressed="false">
           <span class="mode-title">
             <span>🌱 新手</span>
