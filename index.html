@@ -195,6 +195,7 @@
         font-size: 1.4rem; font-weight: bold; font-family: "Courier New", monospace;
         border: 2px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); user-select: none; }
   .slot.next { border-color: #7aa7d9; box-shadow: 0 0 0 3px rgba(122,167,217,0.4); }
+  .slot.readonly-secret { background: #eefaf2; border-color: var(--green); color: #14532d; cursor: default; }
 
   #keyPanel {
     display: block;
@@ -643,6 +644,10 @@
     <h2 id="mpQuestionReadyTitle">⏳ 等待其他玩家完成答題</h2>
     <p id="mpQuestionReadyDesc">你已完成出題，正在等待其他玩家完成答案。</p>
     <div id="mpReadyResultBanner" class="game-result-banner hidden" aria-live="polite"></div>
+    <div id="mpReadyHostSecretBox" class="mp-players-box hidden">
+      <div class="mp-players-title">🔐 你設定的方程式</div>
+      <div class="boxes" id="mpReadyHostSecretBoxes" aria-label="你設定的方程式（唯讀）"></div>
+    </div>
     <div id="mpReadyPlayersBox" class="mp-players-box hidden" aria-live="polite">
       <div id="mpReadyPlayersTitle" class="mp-players-title">👥 目前玩家 0 / 0</div>
       <ul id="mpReadyPlayersList" class="mp-players-list"></ul>
@@ -1114,6 +1119,7 @@
     $("mpQuestionReadyDesc").textContent = isRoomHost
       ? "你已完成出題，正在等待其他玩家完成答案。"
       : "出題玩家（" + setterLabel + "）已完成出題，準備進入下一步。";
+    renderHostReadySecretEquation(roomData);
     $("mpQuestionReadyPanel").classList.remove("hidden");
     if (mpSyncedGuesses && mpSyncedGuesses.length > 0) {
       renderMultiplayerGuessFeed(mpSyncedGuesses);
@@ -1135,6 +1141,7 @@
     $("winPanel").textContent = "";
     $("winPanel").className = "panel hidden";
     clearMultiplayerResultBanners();
+    clearHostReadySecretEquation();
     hideAllPanels();
     $("activeModeLabel").textContent = selectedMode === "computer"
       ? "模式：🤖 電腦出題"
@@ -1214,6 +1221,43 @@
       }
     }
     return count;
+  }
+
+  function clearHostReadySecretEquation() {
+    if ($("mpReadyHostSecretBoxes")) {
+      $("mpReadyHostSecretBoxes").innerHTML = "";
+    }
+    if ($("mpReadyHostSecretBox")) {
+      $("mpReadyHostSecretBox").classList.add("hidden");
+    }
+  }
+
+  function renderHostReadySecretEquation(roomData) {
+    if (!isRoomHost) {
+      clearHostReadySecretEquation();
+      return;
+    }
+    var box = $("mpReadyHostSecretBox");
+    var grid = $("mpReadyHostSecretBoxes");
+    if (!box || !grid) return;
+
+    var eq = (roomData && typeof roomData.secret_equation === "string")
+      ? roomData.secret_equation.trim()
+      : "";
+    if (eq.length !== 9) {
+      clearHostReadySecretEquation();
+      return;
+    }
+
+    grid.innerHTML = "";
+    for (var i = 0; i < 9; i++) {
+      var cell = document.createElement("div");
+      cell.className = "slot readonly-secret";
+      cell.setAttribute("aria-label", "第 " + (i + 1) + " 格");
+      cell.textContent = eq[i];
+      grid.appendChild(cell);
+    }
+    box.classList.remove("hidden");
   }
 
   function clearMultiplayerResultBanners() {
@@ -1644,6 +1688,8 @@
       if (isRoomHost) {
         if (mpCurrentScreen !== "mp_question_ready") {
           showMultiplayerQuestionReady(roomData);
+        } else {
+          renderHostReadySecretEquation(roomData);
         }
       } else {
         console.log("[MP Sync] question_ready detected");
@@ -1661,6 +1707,8 @@
       if (roomMode === "player" && isRoomHost) {
         if (mpCurrentScreen !== "mp_question_ready") {
           showMultiplayerQuestionReady(roomData);
+        } else {
+          renderHostReadySecretEquation(roomData);
         }
       } else {
         if (mpCurrentScreen !== "mp_guessing") {
@@ -2083,6 +2131,7 @@
       $("winPanel").textContent = "";
       $("winPanel").className = "panel hidden";
       clearMultiplayerResultBanners();
+      clearHostReadySecretEquation();
       $("randomBtn").classList.remove("hidden");
       $("backSetterBtn").textContent = "返回選擇出題玩家";
       $("newBtn").textContent = "新遊戲";
@@ -3924,6 +3973,8 @@
     $("board").innerHTML = "";
     $("winPanel").textContent = "";
     $("winPanel").className = "panel hidden";
+    clearMultiplayerResultBanners();
+    clearHostReadySecretEquation();
     secretCells.clear();
     guessCells.clear();
     $("setupMsg").textContent = "";
@@ -4058,6 +4109,7 @@
     $("winPanel").textContent = "";
     $("winPanel").className = "panel hidden";
     clearMultiplayerResultBanners();
+    clearHostReadySecretEquation();
     hideAllPanels();
     $("activeModeLabel").textContent = selectedMode === "computer"
       ? "模式：🤖 電腦出題"
@@ -4132,6 +4184,7 @@
         room_code: activeRoomCode,
         mode: "player",
         setter_name: selectedSetter,
+        secret_equation: equationText,
         status: "question_ready"
       };
       renderSyncedRoomState(updatedRow);
@@ -4485,14 +4538,12 @@
     var client = supabaseClient || initSupabaseClient();
     if (!client || typeof client.from !== "function") return;
 
-    var selectCols = savedIdentity.isHost
-      ? "id, room_code, mode, difficulty, player_count, players, setter_name, secret_equation, status, guesses"
-      : "id, room_code, mode, difficulty, player_count, players, setter_name, status, guesses";
+    var basicSelectCols = "id, room_code, mode, difficulty, player_count, players, setter_name, status, guesses";
 
     try {
       var res = await client
         .from("rooms")
-        .select(selectCols)
+        .select(basicSelectCols)
         .eq("room_code", savedCode)
         .maybeSingle();
 
@@ -4506,7 +4557,7 @@
         return;
       }
 
-      var roomData = res.data;
+      var roomData = Object.assign({}, res.data);
       var roomPlayers = Array.isArray(roomData.players) ? roomData.players : [];
       var matchedPlayer = null;
       for (var i = 0; i < roomPlayers.length; i++) {
@@ -4524,6 +4575,32 @@
       var restoredCode = String(roomData.room_code || savedCode).trim().toUpperCase();
       var restoredIsHost = !!matchedPlayer.isHost;
       var restoredName = String(matchedPlayer.name || savedIdentity.name || "");
+
+      if (restoredIsHost) {
+        try {
+          var hostSecretQuery = client
+            .from("rooms")
+            .select("secret_equation");
+          if (roomData.id) {
+            hostSecretQuery = hostSecretQuery.eq("id", roomData.id);
+          } else {
+            hostSecretQuery = hostSecretQuery.eq("room_code", restoredCode);
+          }
+          var hostSecretRes = await hostSecretQuery.maybeSingle();
+
+          if (hostSecretRes.error) {
+            console.error("[MP Restore] 查詢房主答案失敗：", hostSecretRes.error.message || hostSecretRes.error);
+            clearHostReadySecretEquation();
+          } else if (hostSecretRes.data && typeof hostSecretRes.data.secret_equation === "string") {
+            roomData.secret_equation = hostSecretRes.data.secret_equation;
+          } else {
+            clearHostReadySecretEquation();
+          }
+        } catch (secretErr) {
+          console.error("[MP Restore] 查詢房主答案例外：", secretErr && secretErr.message ? secretErr.message : secretErr);
+          clearHostReadySecretEquation();
+        }
+      }
 
       activeRoomId = roomData.id ? String(roomData.id) : "";
       activeRoomCode = restoredCode;
